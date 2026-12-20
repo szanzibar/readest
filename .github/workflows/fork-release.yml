@@ -191,13 +191,18 @@ jobs:
       - name: Publish release
         run: |
           version="1.0.$(git rev-list --count HEAD)"
+          last="$(gh release view --json tagName --jq .tagName)"
+          # The app splits its changelog on the numbers.
+          notes="$(git log --first-parent --reverse --format=%s "$last..HEAD" | awk '{printf "%d. %s ", NR, $0}')"
           cd dist
-          jq -n --arg version "$version" --arg download "https://github.com/$GH_REPO/releases/download/v$version" \
+          jq -n --arg version "$version" --arg notes "$notes" --arg download "https://github.com/$GH_REPO/releases/download/v$version" \
             --rawfile android Readest_android_arm64.apk.sig \
             --rawfile mac Readest_mac.app.tar.gz.sig \
             --rawfile linux Readest_linux.AppImage.sig '
             ($download + "/Readest_linux.AppImage") as $appimage | {
               version: $version,
+              pub_date: (now | todate),
+              notes: $notes,
               platforms: {
                 "android-arm64": {signature: $android, url: ($download + "/Readest_android_arm64.apk")},
                 "darwin-aarch64": {signature: $mac, url: ($download + "/Readest_mac.app.tar.gz")},
