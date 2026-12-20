@@ -2,9 +2,10 @@ import { useRef, useState } from 'react';
 import Image from 'next/image';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { FcGoogle } from 'react-icons/fc';
-import { FaApple, FaGithub, FaDiscord } from 'react-icons/fa';
+import { FaApple, FaGithub, FaDiscord, FaKey } from 'react-icons/fa';
 import { MdQrCode2 } from 'react-icons/md';
 import { useTranslation } from '@/hooks/useTranslation';
+import { isSelfHosted } from '@/utils/access';
 import { ProviderLogin, SignInButton, type OAuthProvider } from './ProviderLogin';
 import CodeSignIn from './CodeSignIn';
 import EmailPasswordAuth from './EmailPasswordAuth';
@@ -45,7 +46,14 @@ export default function AuthPanel({
           </p>
         </div>
       </div>
-      {codeSignIn ? (
+      {isSelfHosted() ? (
+        <ProviderLogin
+          provider='custom:pocket-id'
+          handleSignIn={handleProviderSignIn}
+          Icon={FaKey}
+          label={_('Sign in with {{provider}}', { provider: 'Pocket ID' })}
+        />
+      ) : codeSignIn ? (
         <CodeSignIn supabaseClient={supabaseClient} onCancel={() => setCodeSignIn(false)} />
       ) : (
         <>

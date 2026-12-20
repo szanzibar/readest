@@ -1,6 +1,12 @@
 import clsx from 'clsx';
 
-export type OAuthProvider = 'google' | 'apple' | 'azure' | 'github' | 'discord';
+export type OAuthProvider =
+  | 'google'
+  | 'apple'
+  | 'azure'
+  | 'github'
+  | 'discord'
+  | 'custom:pocket-id';
 
 interface SignInButtonProps {
   Icon: React.ElementType;

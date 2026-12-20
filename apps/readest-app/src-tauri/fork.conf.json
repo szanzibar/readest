@@ -1,0 +1,14 @@
+{
+  "identifier": "dev.aoeu.readest",
+  "bundle": {
+    "macOS": {
+      "signingIdentity": "-"
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEFFMDUyMzE4QjQ0OEM1RTgKUldUb3hVaTBHQ01GcmtmRlVUUFk0dnU2SzNBM2o0UjE2MzBKWE1XUjVrTWJlTk1vUXdwS0NwcmcK",
+      "endpoints": ["https://github.com/szanzibar/readest/releases/latest/download/latest.json"]
+    }
+  }
+}
