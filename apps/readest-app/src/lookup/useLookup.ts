@@ -11,7 +11,7 @@ import { useVocabularyStore } from '@/store/vocabularyStore';
 import { eventDispatcher } from '@/utils/event';
 import { fetchWithAuth } from '@/utils/fetch';
 import { getLocale } from '@/utils/misc';
-import { getWordRangeFromPoint } from '@/utils/sel';
+import { getWordRangeFromPoint, snapRangeToWords } from '@/utils/sel';
 import { useFoliateEvents } from '@/app/reader/hooks/useFoliateEvents';
 import { findContentAtPoint, toDocPoint } from '@/app/reader/utils/crossDocSelection';
 import { toParentViewportPoint } from '@/app/reader/utils/annotatorUtil';
@@ -148,8 +148,10 @@ export const useLookup = (
       }
     };
 
-    /** Opens a translation above `range`; false where there is nothing to translate. */
-    const open = (range: Range): boolean => {
+    /** Opens a translation above the words in `selected`; false where there is nothing to translate. */
+    const open = (selected: Range): boolean => {
+      const range = selected.cloneRange();
+      snapRangeToWords(range);
       if (!isEnabled() || !/\p{L}/u.test(range.toString())) return false;
       const doc = range.startContainer.ownerDocument;
       const content = getView(bookKey)
@@ -158,7 +160,7 @@ export const useLookup = (
       if (!content?.overlayer) return false;
       const label = {
         key: `lookup-${++count}`,
-        range: range.cloneRange(),
+        range,
         overlayer: content.overlayer as Overlayer,
       };
       labels.push(label);
@@ -207,7 +209,10 @@ export const useLookup = (
       tap,
       closeTurnedAway,
       isLookedUp: (text: string) => isLookedUp(text, lang),
-      markKnown: (text: string) => markKnown(text, lang),
+      markKnown: (text: string) => {
+        markKnown(text, lang);
+        for (const label of labels) if (label.range.toString() === text) close(label);
+      },
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [bookKey, lang]);
