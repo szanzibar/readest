@@ -9,6 +9,10 @@ We read German novels in Readest, and it can't translate a word as its sentence 
 - Sign-in is Pocket ID only.
 - `docker/compose.homelab.yaml` adapts upstream's server to nuc1.
 
+## Sign-in
+
+Pocket ID at https://auth.aoeu.dev is GoTrue's custom provider `custom:pocket-id`. It lives in the auth database, made with GoTrue's admin API (`POST /auth/v1/admin/custom-providers`), so it isn't in any file here. Its Pocket ID client "Readest" is public with PKCE and only lets in the group `paseo`.
+
 ## Releasing
 
 A push to `main` builds the server image and all the apps (`.github/workflows/fork-release.yml`). The apps offer the update by themselves. nuc1 takes the new server image every morning, or right away with `~/homelab/readest/src/docker/update.sh`.

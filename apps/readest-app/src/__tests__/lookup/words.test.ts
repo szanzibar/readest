@@ -61,6 +61,20 @@ describe('words translated in place', () => {
     ]);
   });
 
+  it('underlines an article only where it was looked up', () => {
+    const das = {
+      ...spot,
+      text: 'das',
+      translation: 'the',
+      forms: [],
+      cfi: 'epubcfi(/6/4!/4/4)',
+      at: 3,
+    };
+    store().recordLookup({ word: 'der', lang: 'de', occurrence: das });
+    expect(found('Er sah das Haus, der Hund.')).toEqual([]);
+    expect(lookedUpSpots('de', 'b1')).toContain(das.cfi);
+  });
+
   it('underlines nothing of a word the reader knows', () => {
     expect(lookedUpSpots('de', 'b1')).toEqual([occurrence.cfi]);
     expect(lookedUpSpots('de', 'b2')).toEqual([]);

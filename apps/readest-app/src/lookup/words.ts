@@ -26,9 +26,11 @@ export const lookedUpForms = (lang: string): string[] => [
   ...new Set(
     lookedUp(lang)
       .flatMap(({ word, occurrences }) =>
-        occurrences.flatMap(({ text, translation, forms = [] }) => {
+        occurrences.flatMap(({ text, translation, forms }) => {
           if (!text || !translation) return [];
-          return /\s/.test(text) ? [text] : [word, ...forms];
+          // No forms at all for a word every reader knows, like an article.
+          if (/\s/.test(text)) return [text];
+          return forms?.length === 0 ? [] : [word, ...(forms ?? [])];
         }),
       )
       .flatMap((form) => {

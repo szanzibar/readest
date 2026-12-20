@@ -502,7 +502,7 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
                     )}
                   >
                     <span className='flex w-full items-center gap-2'>
-                      <span dir='auto' className='min-w-0 truncate font-semibold'>
+                      <span dir='auto' className='max-w-[70%] shrink-0 truncate font-semibold'>
                         {e.word}
                       </span>
                       {e.state !== 'none' && (
@@ -517,6 +517,9 @@ const VocabularyView: React.FC<VocabularyViewProps> = ({ onOpenBook }) => {
                           {e.state === 'learning' ? _('Learning') : _('Mastered')}
                         </span>
                       )}
+                      <span dir='auto' className='min-w-0 truncate'>
+                        {e.occurrences.find((o) => o.translation)?.translation}
+                      </span>
                     </span>
                     <SourceLine
                       bookTitle={e.occurrences[0]?.bookTitle}

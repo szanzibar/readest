@@ -40,7 +40,8 @@ const formsPrompt = (from: string) =>
   `List every form of a ${from} dictionary entry that stands in books as one word, each once: all persons, \
 tenses, participles and moods of a verb, all cases and numbers of a noun, all endings of an adjective. Where \
 the prefix of a verb separates, write it behind an ellipsis and without a pronoun: "hörte … auf" for \
-"aufhören", next to "aufgehört" and "aufzuhören". When the entry has no other forms, the list is empty.`;
+"aufhören", next to "aufgehört" and "aufzuhören". For an article, pronoun, preposition, conjunction or \
+auxiliary verb the list is empty, since every reader knows those.`;
 
 const isText = (value: unknown, max: number): value is string =>
   typeof value === 'string' && value.length <= max;
