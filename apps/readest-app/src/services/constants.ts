@@ -656,7 +656,7 @@ export const DEFAULT_NOTE_EXPORT_CONFIG: NoteExportConfig = {
 
 export const DEFAULT_ANNOTATOR_CONFIG: AnnotatorConfig = {
   enableAnnotationQuickActions: true,
-  annotationQuickAction: null,
+  annotationQuickAction: 'translate',
   showInstantDrawButton: true,
   keepSelectionAfterLookup: false,
   annotationToolbarItems: DEFAULT_ANNOTATION_TOOLBAR_ITEMS,

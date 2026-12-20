@@ -49,8 +49,9 @@ export const extractSentence = (before: string, word: string, after: string): st
 // hash (a CrossPoint lookup from outside the library) goes by its title.
 // NUL is ignored: the server saves sentences without it (Postgres can't store
 // it), and the saved copy must match the local one it came from.
+// A translation counts apart, so looking the word up elsewhere can't replace it.
 const occurrenceKey = (o: VocabularyOccurrence) =>
-  `${o.bookHash ?? o.bookTitle ?? ''}|${o.sentence.replace(/\u0000/g, '')}`;
+  `${o.bookHash ?? o.bookTitle ?? ''}|${o.sentence.replace(/\u0000/g, '')}|${o.text ?? ''}`;
 
 const normalizeOccurrences = (list: VocabularyOccurrence[]): VocabularyOccurrence[] => {
   const seen = new Set<string>();

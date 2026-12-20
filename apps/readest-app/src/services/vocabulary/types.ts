@@ -16,6 +16,11 @@ export interface VocabularyOccurrence {
   cfi?: string;
   /** Epoch ms of the lookup. */
   at: number;
+  /** Set when it was translated in place: the text tapped, and what it means in this sentence. */
+  text?: string;
+  translation?: string;
+  /** The word's other inflected forms, underlined wherever they appear. */
+  forms?: string[];
 }
 
 export interface VocabularyEntry {

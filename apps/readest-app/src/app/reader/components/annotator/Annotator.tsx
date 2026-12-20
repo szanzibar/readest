@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { RiDeleteBinLine } from 'react-icons/ri';
+import { LuCheck } from 'react-icons/lu';
 
 import * as CFI from 'foliate-js/epubcfi.js';
 import { useEnv } from '@/context/EnvContext';
@@ -52,6 +53,7 @@ import { useObsidianSync } from '../../hooks/useObsidianSync';
 import { useTextSelector } from '../../hooks/useTextSelector';
 import { useXRayAutoUpdate } from '../../hooks/useXRayAutoUpdate';
 import { useXRayNames } from '../../hooks/useXRayNames';
+import { useLookup } from '@/lookup/useLookup';
 import { useSaveBooknoteNoteText } from '../../hooks/useSaveBooknoteNoteText';
 import KOSyncConflictResolver from '../KOSyncResolver';
 import { placeToolbar, Point, Position, Rect, TextSelection } from '@/utils/sel';
@@ -313,6 +315,14 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     [],
   );
   const [contentEpoch, setContentEpoch] = useState(0);
+  const lookup = useLookup(bookKey, contentEpoch, (range) => {
+    const view = getView(bookKey);
+    const doc = range.startContainer.ownerDocument;
+    const index = view?.renderer.getContents().find((c) => c.doc === doc)?.index;
+    if (index == null) return;
+    const cfi = view?.getCFI(index, range);
+    setSelection({ key: bookKey, text: range.toString(), range, index, cfi, page: index + 1 });
+  });
   const [showAnnotPopup, setShowAnnotPopup] = useState(false);
   const [showDictionaryPopup, setShowDictionaryPopup] = useState(false);
   // Decided when the lookup opens, as for the note editor: the keyboard for a
@@ -1572,7 +1582,11 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
           }
           break;
         case 'translate':
-          handleTranslation();
+          if (selection && lookup.open(selection.range)) {
+            handleDismissPopupAndSelection();
+          } else {
+            handleShowAnnotPopup();
+          }
           break;
         case 'tts':
           handleSpeakText(true);
@@ -3127,6 +3141,17 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       return button && { ...button, separatorBefore: toolbarGroupStarts.has(type) };
     })
     .filter((button): button is NonNullable<typeof button> => button !== null);
+  if (selection && lookup.isLookedUp(selection.text)) {
+    toolButtons.push({
+      tooltipText: _('I know this word'),
+      Icon: LuCheck,
+      onClick: () => {
+        lookup.markKnown(selection.text);
+        handleDismissPopupAndSelection();
+      },
+      separatorBefore: true,
+    });
+  }
 
   // The lookup popups never deselect (handleDictionary / handleTranslation /
   // handleProofread only flip popup flags), so a genuine selection is still
