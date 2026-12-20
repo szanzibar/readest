@@ -11,13 +11,24 @@ services:
     # The first versions with custom OpenID providers, which Pocket ID needs, are newer than upstream's.
     image: supabase/gotrue:v2.200.0
 
+  # MinIO's images are no longer public. Versity keeps each book as a plain file, as the host user,
+  # so a backup is a copy of the folder. The bucket is the folder's own subfolder.
   minio:
-    # The host user owns the books, so backups can read them without root.
+    image: versity/versitygw:v1.12.0
     user: "1000:1000"
+    command: --port :9000 --health /health --cors-allow-origin * posix /data
     ports: !override
       - "127.0.0.1:4071:9000"
     volumes: !override
-      - ${MINIO_DATA:?}:/data
+      - ${BOOKS_DIR:?}:/data
+    environment:
+      ROOT_ACCESS_KEY: ${MINIO_ROOT_USER}
+      ROOT_SECRET_KEY: ${MINIO_ROOT_PASSWORD}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:9000/health"]
+
+  minio-setup:
+    profiles: ["unused"]
 
   client:
     labels:
