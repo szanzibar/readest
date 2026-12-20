@@ -15,7 +15,7 @@ import { getWordRangeFromPoint, snapRangeToWords } from '@/utils/sel';
 import { useFoliateEvents } from '@/app/reader/hooks/useFoliateEvents';
 import { findContentAtPoint, toDocPoint } from '@/app/reader/utils/crossDocSelection';
 import { toParentViewportPoint } from '@/app/reader/utils/annotatorUtil';
-import { labelAt } from './label';
+import { labelAt, openGap } from './label';
 import {
   knownForms,
   lookedUpForms,
@@ -30,12 +30,14 @@ import {
 interface Overlayer {
   add: (key: string, range: Range, draw: ReturnType<typeof labelAt>) => void;
   remove: (key: string) => void;
+  redraw: () => void;
 }
 
 interface Label {
   key: string;
   range: Range;
   overlayer: Overlayer;
+  closeGap?: () => void;
 }
 
 const ask = async <T>(body: object): Promise<T> => {
@@ -126,6 +128,7 @@ export const useLookup = (
     const close = (label: Label) => {
       labels = labels.filter((open) => open !== label);
       label.overlayer.remove(label.key);
+      label.closeGap?.();
     };
 
     const isEnabled = () => {
@@ -153,6 +156,8 @@ export const useLookup = (
       const from = book?.primaryLanguage;
       const draw = (text: string) => {
         if (labels.includes(label)) {
+          label.closeGap?.();
+          label.closeGap = openGap(range, text, () => label.overlayer.redraw());
           label.overlayer.add(
             label.key,
             range,
@@ -230,6 +235,16 @@ export const useLookup = (
         ?.renderer.getContents()
         .find((c) => c.doc === doc);
       if (!content?.overlayer || content.index == null) return false;
+      for (const label of labels) {
+        const other = label.range;
+        if (
+          other.startContainer.ownerDocument === doc &&
+          range.comparePoint(other.endContainer, other.endOffset) >= 0 &&
+          range.comparePoint(other.startContainer, other.startOffset) <= 0
+        ) {
+          close(label);
+        }
+      }
       const label = {
         key: `lookup-${++count}`,
         range,
