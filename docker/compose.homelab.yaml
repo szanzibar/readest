@@ -10,6 +10,8 @@ services:
   auth:
     # The first versions with custom OpenID providers, which Pocket ID needs, are newer than upstream's.
     image: supabase/gotrue:v2.200.0
+    # It refuses sign-in providers on private addresses, which is what our own DNS gives for Pocket ID.
+    dns: 1.1.1.1
 
   # MinIO's images are no longer public. Versity keeps each book as a plain file, as the host user,
   # so a backup is a copy of the folder. The bucket is the folder's own subfolder.

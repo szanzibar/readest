@@ -3141,12 +3141,12 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       return button && { ...button, separatorBefore: toolbarGroupStarts.has(type) };
     })
     .filter((button): button is NonNullable<typeof button> => button !== null);
-  if (selection && lookup.isLookedUp(selection.text)) {
+  if (selection && lookup.isLookedUp(selection.range)) {
     toolButtons.push({
       tooltipText: _('I know this word'),
       Icon: LuCheck,
       onClick: () => {
-        lookup.markKnown(selection.text);
+        lookup.markKnown(selection.range);
         handleDismissPopupAndSelection();
       },
       separatorBefore: true,

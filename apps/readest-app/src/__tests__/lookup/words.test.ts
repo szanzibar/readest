@@ -1,55 +1,80 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { useVocabularyStore } from '@/store/vocabularyStore';
 import {
-  isLookedUp,
+  formFinder,
+  knownForms,
   lookedUpForms,
-  markKnown,
-  markUnknown,
+  lookedUpSpots,
   savedTranslation,
+  setKnown,
 } from '@/lookup/words';
+import { useVocabularyStore } from '@/store/vocabularyStore';
 
-const spot = { text: 'warf', sentence: 'Magnet warf den Sack zu.', bookHash: 'b1' };
-const occurrence = { ...spot, translation: 'slammed shut', forms: ['zugeworfen', 'wirft'], at: 1 };
+const spot = { text: 'auf', sentence: 'Er hörte endlich auf.', bookHash: 'b1' };
+const forms = ['hörte … auf', 'hört … auf', 'aufgehört'];
+const occurrence = { ...spot, translation: 'stopped', forms, cfi: 'epubcfi(/6/4!/4/2)', at: 1 };
 const store = () => useVocabularyStore.getState();
+
+const found = (text: string) =>
+  formFinder(lookedUpForms('de'))(text).map(([start, end]) => text.slice(start, end));
 
 describe('words translated in place', () => {
   beforeEach(() => {
     useVocabularyStore.setState({ entries: {}, version: 0 });
-    store().recordLookup({ word: 'zuwerfen', lang: 'de', occurrence });
+    store().recordLookup({ word: 'aufhören', lang: 'de', occurrence });
   });
 
   it('keeps a translation for its own sentence only', () => {
-    expect(savedTranslation('de', spot)?.occurrence.translation).toBe('slammed shut');
-    expect(savedTranslation('de', { ...spot, sentence: 'Er warf den Ball.' })).toBeUndefined();
+    expect(savedTranslation('de', spot)?.translation).toBe('stopped');
+    expect(savedTranslation('de', { ...spot, sentence: 'Er stand auf.' })).toBeUndefined();
     expect(savedTranslation('de', { ...spot, bookHash: 'b2' })).toBeUndefined();
   });
 
   it('keeps the translation when the dictionary saves the same word in the same sentence', () => {
     const { sentence, bookHash } = spot;
     store().recordLookup({
-      word: 'zuwerfen',
+      word: 'aufhören',
       lang: 'de',
       occurrence: { sentence, bookHash, at: 2 },
     });
-    expect(savedTranslation('de', spot)?.occurrence.translation).toBe('slammed shut');
+    expect(savedTranslation('de', spot)?.translation).toBe('stopped');
+    expect(knownForms('aufhören', 'de')).toEqual(forms);
   });
 
-  it('underlines every form until the reader knows the word', () => {
-    expect(lookedUpForms('de')).toEqual(expect.arrayContaining(['zuwerfen', 'warf', 'Wirft']));
-    expect(lookedUpForms('fr')).toEqual([]);
-    markKnown('Wirft', 'de');
+  it('finds a separable verb split and whole, but not its parts alone', () => {
+    expect(found('Er hörte mit dem Rauchen auf.')).toEqual(['hörte', 'auf']);
+    expect(found('Hört das nie auf?')).toEqual(['Hört', 'auf']);
+    expect(found('Als es aufhörte, war es still. Es hat auf\u00adge\u00adhört.')).toEqual([
+      'aufhörte',
+      'auf\u00adge\u00adhört',
+    ]);
+    expect(found('Sie hörte Musik, auf dem Sofa. Er saß auf dem Stuhl.')).toEqual([]);
+  });
+
+  it('finds phrases whole and words only where they stand alone', () => {
+    const phrase = { text: 'die Nase voll', translation: 'fed up', sentence: 's', at: 2 };
+    store().recordLookup({ word: phrase.text, lang: 'de', occurrence: phrase });
+    const ort = { text: 'Orte', translation: 'places', sentence: 's', forms: ['Orte'], at: 3 };
+    store().recordLookup({ word: 'Ort', lang: 'de', occurrence: ort });
+    expect(found('Er hatte die\nNase voll von Orten. Der Ort, die Worte.')).toEqual([
+      'Ort',
+      'die\nNase voll',
+    ]);
+  });
+
+  it('underlines nothing of a word the reader knows', () => {
+    expect(lookedUpSpots('de', 'b1')).toEqual([occurrence.cfi]);
+    expect(lookedUpSpots('de', 'b2')).toEqual([]);
+    setKnown('aufhören', 'de', true);
     expect(lookedUpForms('de')).toEqual([]);
-    expect(isLookedUp('warf', 'de')).toBe(false);
-    markUnknown('zuwerfen', 'de');
-    expect(isLookedUp('warf', 'de')).toBe(true);
+    expect(lookedUpSpots('de', 'b1')).toEqual([]);
+    expect(savedTranslation('de', spot)?.isKnown).toBe(true);
+    setKnown('aufhören', 'de', false);
+    expect(lookedUpForms('de')).toContain('hörte … auf');
   });
 
   it('leaves words that were only looked up in a dictionary alone', () => {
-    store().recordLookup({
-      word: 'Sack',
-      lang: 'de',
-      occurrence: { sentence: 'Ein Sack.', at: 3 },
-    });
-    expect(isLookedUp('Sack', 'de')).toBe(false);
+    const sentence = 'Ein Sack.';
+    store().recordLookup({ word: 'Sack', lang: 'de', occurrence: { sentence, at: 3 } });
+    expect(found('Ein Sack.')).toEqual([]);
   });
 });

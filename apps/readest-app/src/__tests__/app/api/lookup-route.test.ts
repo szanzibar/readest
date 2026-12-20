@@ -9,7 +9,7 @@ vi.mock('@/utils/access', () => ({
 import { POST } from '@/app/api/lookup/route';
 
 const INPUT = { text: 'warf', before: 'Magnet ', after: ' den Sack zu.', from: 'de', to: 'en' };
-const ANSWER = { translation: 'slammed shut', lemma: 'zuwerfen', forms: ['wirft'] };
+const ANSWER = { translation: 'slammed shut', lemma: 'zuwerfen' };
 
 const post = (body: unknown) =>
   POST(new Request('https://host/api/lookup', { method: 'POST', body: JSON.stringify(body) }));
@@ -35,6 +35,19 @@ describe('POST /api/lookup', () => {
     const request = JSON.parse(fetchMock.mock.calls[0]![1].body);
     expect(request.messages[0].content).toBe('Magnet <selected>warf</selected> den Sack zu.');
     expect(request.system).toContain('German');
+  });
+
+  it('answers a phrase with its translation alone', async () => {
+    fetchMock.mockResolvedValue(answer('end_turn', 'slammed the door\n'));
+    const response = await post({ ...INPUT, text: 'warf die Tür zu' });
+    expect(await response.json()).toEqual({ translation: 'slammed the door' });
+  });
+
+  it('lists the forms of a word', async () => {
+    const forms = ['warf … zu', 'zugeworfen'];
+    fetchMock.mockResolvedValue(answer('end_turn', JSON.stringify({ forms })));
+    expect(await (await post({ lemma: 'zuwerfen', from: 'de' })).json()).toEqual({ forms });
+    expect((await post({ lemma: 'zuwerfen' })).status).toBe(400);
   });
 
   it('spends nothing on a stranger or an oversized request', async () => {

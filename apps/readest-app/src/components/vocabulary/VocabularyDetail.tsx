@@ -240,8 +240,9 @@ const VocabularyDetail: React.FC<VocabularyDetailProps> = ({ entry, onBack, onOp
               className='eink-bordered bg-base-200/50 rounded-lg p-3 text-sm'
             >
               <p dir='auto'>
-                <Highlighted sentence={o.sentence} word={entry.word} />
+                <Highlighted sentence={o.sentence} word={o.text ?? entry.word} />
               </p>
+              {o.translation && <p dir='auto'>{o.translation}</p>}
               <div className='mt-1 flex items-center gap-2 text-xs'>
                 <SourceLine bookTitle={o.bookTitle} at={o.at} className='min-w-0 flex-1' />
                 {o.cfi && o.bookHash && inLibrary(o.bookHash) && (

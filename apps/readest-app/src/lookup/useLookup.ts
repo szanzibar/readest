@@ -17,11 +17,13 @@ import { findContentAtPoint, toDocPoint } from '@/app/reader/utils/crossDocSelec
 import { toParentViewportPoint } from '@/app/reader/utils/annotatorUtil';
 import { labelAt } from './label';
 import {
-  isLookedUp,
+  knownForms,
   lookedUpForms,
-  markKnown,
-  markUnknown,
+  lookedUpSpots,
+  phraseAround,
   savedTranslation,
+  setKnown,
+  type Spot,
   underline,
 } from './words';
 
@@ -36,13 +38,37 @@ interface Label {
   overlayer: Overlayer;
 }
 
-interface Reply {
-  translation: string;
-  lemma: string;
-  forms: string[];
-}
+const ask = async <T>(body: object): Promise<T> => {
+  const response = await fetchWithAuth(`${getAPIBaseUrl()}/lookup`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return response.json();
+};
 
 const SOFT_HYPHEN = /\u00ad/g;
+// Longer selections are passages to understand, not phrases to recognize elsewhere.
+const MAX_PHRASE_WORDS = 8;
+// A tap this close to the page's side turns it. Margins alone are too thin for a thumb on a phone.
+const EDGE = 24;
+
+const HAS_WORD = /[\p{L}\p{N}]/u;
+
+/** Leaves out the spaces and punctuation a drag picks up at either end. */
+const trimToWords = (range: Range) => {
+  const text = range.toString();
+  const start = text.search(HAS_WORD);
+  const end = text.length - text.search(/[^\p{L}\p{M}\p{N}]*$/u);
+  const { startContainer, startOffset, endContainer, endOffset } = range;
+  if (startContainer.nodeType === Node.TEXT_NODE) {
+    const length = startContainer.nodeValue!.length;
+    range.setStart(startContainer, Math.min(startOffset + start, length));
+  }
+  if (endContainer.nodeType === Node.TEXT_NODE) {
+    range.setEnd(endContainer, Math.max(endOffset - end, 0));
+  }
+};
 
 // A fingertip lands beside a thin word, or in the gap to the next one or the next line.
 const isOn = (range: Range, { x, y }: { x: number; y: number }) =>
@@ -71,6 +97,31 @@ export const useLookup = (
   const lookup = useMemo(() => {
     let labels: Label[] = [];
     let count = 0;
+    let touch: { doc: Document | null; x: number; y: number } | undefined;
+
+    const onTouch = ({ view, touches }: TouchEvent) => {
+      const { clientX: x, clientY: y } = touches[0]!;
+      touch = { doc: view?.document ?? null, x, y };
+    };
+
+    // Chrome drops the word a drag starts on when the finger passes back over it on its way to the
+    // next line.
+    const includeTouched = (range: Range) => {
+      const doc = range.startContainer.ownerDocument!;
+      if (touch?.doc !== doc) return;
+      const word = getWordRangeFromPoint(doc, touch.x, touch.y, lang);
+      if (!word) return;
+      const between = doc.createRange();
+      if (range.comparePoint(word.startContainer, word.startOffset) < 0) {
+        between.setStart(word.endContainer, word.endOffset);
+        between.setEnd(range.startContainer, range.startOffset);
+        if (!HAS_WORD.test(`${between}`)) range.setStart(word.startContainer, word.startOffset);
+      } else if (range.comparePoint(word.endContainer, word.endOffset) > 0) {
+        between.setStart(range.endContainer, range.endOffset);
+        between.setEnd(word.startContainer, word.startOffset);
+        if (!HAS_WORD.test(`${between}`)) range.setEnd(word.endContainer, word.endOffset);
+      }
+    };
 
     const close = (label: Label) => {
       labels = labels.filter((open) => open !== label);
@@ -87,10 +138,19 @@ export const useLookup = (
       );
     };
 
-    const translate = async (label: Label, index: number | undefined) => {
+    const spotOf = (range: Range): Spot & { text: string } => {
+      const text = range.toString().replace(SOFT_HYPHEN, '').replace(/\s+/g, ' ').trim();
+      return {
+        text,
+        sentence: sentenceAt(range) || text,
+        bookHash: getBookData(bookKey)?.book?.hash,
+      };
+    };
+
+    const translate = async (label: Label, index: number) => {
       const { range } = label;
       const book = getBookData(bookKey)?.book;
-      const settings = getViewSettings(bookKey);
+      const from = book?.primaryLanguage;
       const draw = (text: string) => {
         if (labels.includes(label)) {
           label.overlayer.add(
@@ -100,43 +160,53 @@ export const useLookup = (
           );
         }
       };
-      const text = range.toString().replace(SOFT_HYPHEN, '').replace(/\s+/g, ' ').trim();
-      const spot = { text, sentence: sentenceAt(range) || text, bookHash: book?.hash };
-
+      const spot = spotOf(range);
       const saved = savedTranslation(lang, spot);
       if (saved) {
-        draw(saved.occurrence.translation!);
-        markUnknown(saved.word, lang);
+        draw(saved.translation);
+        // A word the reader asks about again is not known after all.
+        setKnown(saved.word, lang, false);
         return;
       }
       draw('…');
       try {
+        const { text } = spot;
         const { before, after } = buildSelectionContext(range);
-        const response = await fetchWithAuth(`${getAPIBaseUrl()}/lookup`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            text,
-            before: `${before} `,
-            after: ` ${after}`,
-            from: book?.primaryLanguage,
-            to: resolveTargetLang(settings?.translateTargetLang, book) || getLocale(),
-          }),
+        const target = getViewSettings(bookKey)?.translateTargetLang;
+        const { translation, lemma = text } = await ask<{ translation: string; lemma?: string }>({
+          text,
+          before: `${before} `,
+          after: ` ${after}`,
+          from,
+          to: resolveTargetLang(target, book) || getLocale(),
         });
-        const { translation, lemma, forms }: Reply = await response.json();
         draw(translation);
-        const word = /\s/.test(text) ? text : lemma;
-        const occurrence = {
-          ...spot,
-          translation,
-          forms,
-          bookTitle: book?.title,
-          bookAuthor: book?.author,
-          cfi: index == null ? undefined : getView(bookKey)?.getCFI(index, range),
-          at: Date.now(),
-        };
-        useVocabularyStore.getState().recordLookup({ word, lang, occurrence });
-        markUnknown(word, lang);
+        if (text.split(' ').length > MAX_PHRASE_WORDS) return;
+        const cfi = getView(bookKey)?.getCFI(index, range);
+        const record = (forms?: string[]) =>
+          useVocabularyStore.getState().recordLookup({
+            word: lemma,
+            lang,
+            occurrence: {
+              ...spot,
+              translation,
+              forms,
+              bookTitle: book?.title,
+              bookAuthor: book?.author,
+              cfi,
+              at: Date.now(),
+            },
+          });
+        const forms = knownForms(lemma, lang);
+        record(forms);
+        setKnown(lemma, lang, false);
+        // The reader need not wait for these, and the next lookup of the word asks again.
+        if (!forms && !/\s/.test(lemma)) {
+          ask<{ forms: string[] }>({ lemma, from }).then(
+            (reply) => record(reply.forms),
+            (error) => console.warn('Could not list the forms', error),
+          );
+        }
       } catch (error) {
         console.warn('Lookup failed', error);
         close(label);
@@ -152,12 +222,14 @@ export const useLookup = (
     const open = (selected: Range): boolean => {
       const range = selected.cloneRange();
       snapRangeToWords(range);
+      includeTouched(range);
       if (!isEnabled() || !/\p{L}/u.test(range.toString())) return false;
+      trimToWords(range);
       const doc = range.startContainer.ownerDocument;
       const content = getView(bookKey)
         ?.renderer.getContents()
         .find((c) => c.doc === doc);
-      if (!content?.overlayer) return false;
+      if (!content?.overlayer || content.index == null) return false;
       const label = {
         key: `lookup-${++count}`,
         range,
@@ -173,6 +245,9 @@ export const useLookup = (
       const contents = getView(bookKey)?.renderer.getContents();
       // A tap with the bars up hides them.
       if (tapped !== bookKey || !contents || useReaderStore.getState().hoveredBookKey) return false;
+      const page = getView(bookKey)!.renderer as unknown as HTMLElement;
+      const { left, right } = page.getBoundingClientRect();
+      if (windowX < left + EDGE || windowX > right - EDGE) return false;
       const doc = findContentAtPoint(contents, { x: windowX, y: windowY })?.doc;
       const point = doc && toDocPoint(doc, { x: windowX, y: windowY });
       if (!point) return false;
@@ -185,7 +260,7 @@ export const useLookup = (
       }
       const word = getWordRangeFromPoint(doc, point.x, point.y, lang);
       // Beside the text the nearest word is found too, but a tap there turns the page.
-      return !!word && isOn(word, point) && open(word);
+      return !!word && isOn(word, point) && open(phraseAround(doc, word) ?? word);
     };
 
     const closeTurnedAway = () => {
@@ -193,25 +268,35 @@ export const useLookup = (
       if (!page) return;
       const { left, right, top, bottom } = page.getBoundingClientRect();
       for (const label of labels) {
-        const rect = label.range.getBoundingClientRect();
         const doc = label.range.startContainer.ownerDocument;
-        const { x, y } = toParentViewportPoint(
-          doc!,
-          (rect.left + rect.right) / 2,
-          (rect.top + rect.bottom) / 2,
-        );
-        if (!doc?.defaultView || x < left || x > right || y < top || y > bottom) close(label);
+        const isOnPage =
+          doc?.defaultView &&
+          // A word can run on to the next page.
+          [...label.range.getClientRects()].some((rect) => {
+            const { x, y } = toParentViewportPoint(
+              doc,
+              (rect.left + rect.right) / 2,
+              (rect.top + rect.bottom) / 2,
+            );
+            return x >= left && x <= right && y >= top && y <= bottom;
+          });
+        if (!isOnPage) close(label);
       }
     };
+
+    const wordAt = (range: Range) => savedTranslation(lang, spotOf(range));
 
     return {
       open,
       tap,
+      onTouch,
       closeTurnedAway,
-      isLookedUp: (text: string) => isLookedUp(text, lang),
-      markKnown: (text: string) => {
-        markKnown(text, lang);
-        for (const label of labels) if (label.range.toString() === text) close(label);
+      isLookedUp: (range: Range) => wordAt(range)?.isKnown === false,
+      markKnown: (range: Range) => {
+        const { word } = wordAt(range) ?? {};
+        if (!word) return;
+        setKnown(word, lang, true);
+        for (const label of labels) if (wordAt(label.range)?.word === word) close(label);
       },
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -222,25 +307,38 @@ export const useLookup = (
     return () => eventDispatcher.offSync('iframe-single-click', lookup.tap);
   }, [lookup]);
 
-  const forms = useRef<string[]>([]);
+  const looked = useRef({ forms: [] as string[], spots: [] as string[] });
+  const prepare = (doc: Document, index: number) => {
+    doc.addEventListener('touchstart', lookup.onTouch, { passive: true });
+    const spots = looked.current.spots.flatMap((cfi) => {
+      const spot = view?.resolveCFI(cfi);
+      const range = spot?.index === index && spot.anchor(doc);
+      return range && 'startContainer' in range ? [range] : [];
+    });
+    underline(doc, looked.current.forms, spots);
+  };
   useFoliateEvents(view, {
-    onLoad: (event: Event) => underline((event as CustomEvent).detail.doc, forms.current),
+    onLoad: (event: Event) => {
+      const { doc, index } = (event as CustomEvent).detail;
+      prepare(doc, index);
+    },
     onRelocate: lookup.closeTurnedAway,
   });
 
+  const bookHash = getBookData(bookKey)?.book?.hash;
   useEffect(() => {
-    forms.current = [];
     const refresh = () => {
-      const next = lookedUpForms(lang);
-      if (next.join('\n') === forms.current.join('\n')) return;
-      forms.current = next;
-      for (const { doc } of view?.renderer.getContents() ?? []) underline(doc, next);
+      looked.current = { forms: lookedUpForms(lang), spots: lookedUpSpots(lang, bookHash) };
+      for (const { doc, index } of view?.renderer.getContents() ?? []) {
+        if (index != null) prepare(doc, index);
+      }
     };
     refresh();
     return useVocabularyStore.subscribe((state, previous) => {
       if (state.version !== previous.version) refresh();
     });
-  }, [view, lang, contentEpoch]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, lang, bookHash, contentEpoch]);
 
   return lookup;
 };
