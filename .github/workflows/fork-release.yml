@@ -170,6 +170,8 @@ jobs:
 
   publish:
     needs: build
+    # A platform that failed to build keeps its last version.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -196,9 +198,9 @@ jobs:
           notes="$(git log --first-parent --reverse --format=%s "$last..HEAD" | awk '{printf "%d. %s ", NR, $0}')"
           cd dist
           jq -n --arg version "$version" --arg notes "$notes" --arg download "https://github.com/$GH_REPO/releases/download/v$version" \
-            --rawfile android Readest_android_arm64.apk.sig \
-            --rawfile mac Readest_mac.app.tar.gz.sig \
-            --rawfile linux Readest_linux.AppImage.sig '
+            --arg android "$(cat Readest_android_arm64.apk.sig 2>/dev/null)" \
+            --arg mac "$(cat Readest_mac.app.tar.gz.sig 2>/dev/null)" \
+            --arg linux "$(cat Readest_linux.AppImage.sig 2>/dev/null)" '
             ($download + "/Readest_linux.AppImage") as $appimage | {
               version: $version,
               pub_date: (now | todate),
@@ -208,6 +210,6 @@ jobs:
                 "darwin-aarch64": {signature: $mac, url: ($download + "/Readest_mac.app.tar.gz")},
                 "linux-x86_64": {signature: $linux, url: $appimage},
                 "linux-x86_64-appimage": {signature: $linux, url: $appimage}
-              }
+              } | with_entries(select(.value.signature != ""))
             }' > latest.json
           gh release create "v$version" --target "$GITHUB_SHA" --title "Readest $version" --notes "" ./*
