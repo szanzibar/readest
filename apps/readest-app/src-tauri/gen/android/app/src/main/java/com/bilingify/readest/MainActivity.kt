@@ -349,6 +349,8 @@ class MainActivity : TauriActivity(), KeyDownInterceptor {
         NativeBridgePlugin.replaceDestroyed(this, recreated = savedInstanceState != null)
 
         handleIncomingIntent(intent)
+        Update.onStatus(this, intent)
+        if (savedInstanceState == null) Update.start(this)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             setTaskDescription(
@@ -421,6 +423,7 @@ class MainActivity : TauriActivity(), KeyDownInterceptor {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         intent?.let { handleIncomingIntent(it) }
+        Update.onStatus(this, intent)
     }
 
     private fun handleIncomingIntent(intent: Intent) {

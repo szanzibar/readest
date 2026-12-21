@@ -186,6 +186,8 @@ export const checkForAppUpdates = async (
       }
       return !!update;
     } else if (OS_TYPE === 'android') {
+      // The app installs its updates itself when it starts.
+      if (isAutoCheck) return false;
       try {
         const response = await fetch(READEST_UPDATER_FILE, { connectTimeout: 5000 });
         const data = await response.json();

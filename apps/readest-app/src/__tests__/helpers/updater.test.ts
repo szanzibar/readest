@@ -212,6 +212,16 @@ describe('updater', () => {
       expect(mockSetUpdaterWindowVisible).toHaveBeenCalledWith(true, '2.0.0', '1.0.0');
     });
 
+    test('leaves an automatic Android check to the app, which installs updates itself', async () => {
+      mockOsType.mockReturnValue('android');
+
+      const result = await checkForAppUpdates(dummyTranslate, true);
+
+      expect(result).toBe(false);
+      expect(mockTauriFetch).not.toHaveBeenCalled();
+      expect(mockSetUpdaterWindowVisible).not.toHaveBeenCalled();
+    });
+
     test('Android check with android-armv7 platform on an armv7 device', async () => {
       mockOsType.mockReturnValue('android');
       mockOsArch.mockReturnValue('arm');
