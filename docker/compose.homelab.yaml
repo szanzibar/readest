@@ -36,6 +36,8 @@ services:
     labels:
       # A new image can need a migration first, so update.sh updates it instead of Watchtower.
       com.centurylinklabs.watchtower.enable: "false"
+    # It refuses catalogs and sync servers on private addresses, which is what our own DNS gives for Grimmory.
+    dns: 1.1.1.1
     ports: !override
       - "127.0.0.1:4072:3000"
     environment:
