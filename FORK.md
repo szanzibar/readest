@@ -27,7 +27,7 @@ The signing keys are GitHub secrets, with the originals in `~/.config/readest-si
 
 ## Taking in upstream's changes
 
-A Paseo schedule on Steven's computer checks for a new upstream release every Monday and opens a pull request here with it. Merging the pull request ships it to every device. Merge it with "Create a merge commit", since a squash makes the next merge conflict with everything again.
+A Paseo schedule on Steven's computer checks for a new upstream release every Monday. An agent merges it, resolves conflicts, runs the tests and pushes to `main`, which ships it to every device. It emails Steven and leaves a draft pull request only when the merge needs his judgment. Merge that one with "Create a merge commit", since a squash makes the next merge conflict with everything again.
 
 By hand, or to do what the schedule does:
 
