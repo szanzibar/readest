@@ -496,14 +496,17 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   );
   const highlightOptionsAvailable = shouldShowHighlightOptions(toolbarToolTypes, selection ?? null);
   const showsNotes = annotationNotes.length > 0 || !!noteEditorTarget;
+  const knowsWordButton = !!selection && lookup.isLookedUp(selection.range);
   // The tools that don't fit wrap onto more rows (#8013).
   const toolbarGrid = showsNotes
     ? { rows: 1, columns: 0 }
-    : getToolbarGrid(toolbarToolTypes.length, annotPopupMaxWidth);
+    : getToolbarGrid(toolbarToolTypes.length + (knowsWordButton ? 1 : 0), annotPopupMaxWidth);
   // One row gives each separator a slot of its own; wrapped rows draw it on
   // the grid line between two tools.
   const toolbarSeparatorsWidth =
-    toolbarGrid.rows > 1 ? 0 : toolbarGroupStarts.size * annotPopupSeparatorSize;
+    toolbarGrid.rows > 1
+      ? 0
+      : (toolbarGroupStarts.size + (knowsWordButton ? 1 : 0)) * annotPopupSeparatorSize;
   const annotPopupWidth = showsNotes
     ? annotPopupMaxWidth
     : Math.min(
@@ -3158,7 +3161,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       return button && { ...button, separatorBefore: toolbarGroupStarts.has(type) };
     })
     .filter((button): button is NonNullable<typeof button> => button !== null);
-  if (selection && lookup.isLookedUp(selection.range)) {
+  if (selection && knowsWordButton) {
     toolButtons.push({
       tooltipText: _('I know this word'),
       Icon: LuCheck,
