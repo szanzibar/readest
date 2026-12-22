@@ -45,6 +45,7 @@ const ask = async <T>(body: object): Promise<T> => {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
+    signal: AbortSignal.timeout(15000),
   });
   return response.json();
 };
@@ -214,12 +215,17 @@ export const useLookup = (
         }
       } catch (error) {
         console.warn('Lookup failed', error);
+        const wasOpen = labels.includes(label);
         close(label);
-        const signedOut = error instanceof Error && error.message === 'Not authenticated';
-        eventDispatcher.dispatch('toast', {
-          type: 'error',
-          message: signedOut ? _('Sign in to translate.') : _('Could not translate.'),
-        });
+        const signedOut =
+          error instanceof Error &&
+          ['Not authenticated', 'NOT_AUTHENTICATED'].includes(error.message);
+        if (wasOpen) {
+          eventDispatcher.dispatch('toast', {
+            type: 'error',
+            message: signedOut ? _('Sign in to translate.') : _('Could not translate.'),
+          });
+        }
       }
     };
 
