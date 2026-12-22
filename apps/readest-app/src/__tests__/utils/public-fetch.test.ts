@@ -6,6 +6,11 @@ import zlib from 'node:zlib';
 import type { AddressInfo } from 'node:net';
 import { createPublicLookup, fetchWithLookup, publicFetch } from '@/utils/publicFetch';
 
+// As in the webpack build, which finds no named exports on node:stream.
+vi.mock('node:stream', async (original) => ({
+  default: (await original<{ default: unknown }>()).default,
+}));
+
 type LookupResult = { address: string; family: number }[];
 
 // A stand-in resolver that answers every name with the given records, the way

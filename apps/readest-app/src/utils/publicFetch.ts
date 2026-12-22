@@ -56,12 +56,14 @@ export async function fetchWithLookup(
   init: PublicFetchInit,
   lookup: LookupFunction,
 ): Promise<Response> {
-  const [http, https, zlib, { Readable, pipeline }] = await Promise.all([
+  const [http, https, zlib, stream] = await Promise.all([
     import('node:http'),
     import('node:https'),
     import('node:zlib'),
     import('node:stream'),
   ]);
+  // node:stream exports a function, and webpack finds no named exports on one.
+  const { Readable, pipeline } = stream.default;
   let pool = pools.get(lookup);
   if (!pool) {
     pool = {
