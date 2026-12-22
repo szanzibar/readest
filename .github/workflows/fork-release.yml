@@ -1,6 +1,7 @@
 name: Apps
 
 # Builds our apps for every push and publishes them as one release, where installed apps find their update.
+# Android goes out as soon as it is built, since that is where we read. The desktop apps join its release later.
 # Upstream's own release workflows stay disabled here.
 on:
   push:
@@ -25,24 +26,16 @@ env:
   TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 
 jobs:
-  build:
+  android:
     strategy:
-      fail-fast: false
       matrix:
         include:
           - app: android
             os: ubuntu-latest
             rust_target: aarch64-linux-android
-          - app: linux
-            os: ubuntu-22.04
-            rust_target: x86_64-unknown-linux-gnu
-          # GitHub's free Apple Silicon runners are often all taken, and the build gives up after 15 minutes.
-          - app: macos
-            os: macos-26-intel
-            rust_target: aarch64-apple-darwin
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
-    steps:
+    steps: &build
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -171,17 +164,31 @@ jobs:
           path: apps/readest-app/dist/*
           if-no-files-found: error
 
-  publish:
-    needs: build
-    # A platform that failed to build keeps its last version.
-    if: ${{ !cancelled() }}
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: linux
+            os: ubuntu-22.04
+            rust_target: x86_64-unknown-linux-gnu
+          # GitHub's free Apple Silicon runners are often all taken, and the build gives up after 15 minutes.
+          - app: macos
+            os: macos-26-intel
+            rust_target: aarch64-apple-darwin
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps: *build
+
+  publish-android:
+    needs: android
     runs-on: ubuntu-latest
-    permissions:
+    permissions: &publish-permissions
       contents: write
-    env:
+    env: &publish-env
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-    steps:
+    steps: &publish
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
@@ -196,7 +203,7 @@ jobs:
       - name: Publish release
         run: |
           version="1.0.$(git rev-list --count HEAD)"
-          last="$(gh release view --json tagName --jq .tagName)"
+          last="$(gh release list --json tagName --jq "map(.tagName | select(. != \"v$version\"))[0]")"
           # The app splits its changelog on the numbers.
           notes="$(git log --first-parent --reverse --format=%s "$last..HEAD" | awk '{printf "%d. %s ", NR, $0}')"
           cd dist
@@ -215,4 +222,17 @@ jobs:
                 "linux-x86_64-appimage": {signature: $linux, url: $appimage}
               } | with_entries(select(.value.signature != ""))
             }' > latest.json
-          gh release create "v$version" --target "$GITHUB_SHA" --title "Readest $version" --notes "" ./*
+          if gh release view "v$version" > /dev/null 2>&1; then
+            gh release upload "v$version" --clobber ./*
+          else
+            gh release create "v$version" --target "$GITHUB_SHA" --title "Readest $version" --notes "" ./*
+          fi
+
+  publish-desktop:
+    needs: [publish-android, desktop]
+    # A platform that failed to build keeps its last version.
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    permissions: *publish-permissions
+    env: *publish-env
+    steps: *publish

@@ -19,7 +19,7 @@ The Anthropic key is only in nuc1's `.env`. The apps ask our server, which asks 
 
 ## Releasing
 
-A push to `main` builds the server image and all the apps (`.github/workflows/fork-release.yml`). The desktop apps offer the update by themselves. The Android app downloads it in the background and installs it without asking at its next start, then opens again. The first time, Android asks once to allow installs from Readest. nuc1 takes the new server image every morning, or right away with `~/homelab/readest/src/docker/update.sh`.
+A push to `main` builds the server image and all the apps (`.github/workflows/fork-release.yml`). Android is published first, and the desktop apps join the same release when they are done. A new push cancels whatever is still building. The desktop apps offer the update by themselves. The Android app downloads it in the background and installs it without asking at its next start, then opens again. The first time, Android asks once to allow installs from Readest. nuc1 takes the new server image every morning, or right away with `~/homelab/readest/src/docker/update.sh`.
 
 GitHub sometimes turns off workflows on a fork to save compute. A push then starts no build, and the Actions tab has a button to turn them back on.
 
