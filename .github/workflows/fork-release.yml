@@ -36,8 +36,9 @@ jobs:
           - app: linux
             os: ubuntu-22.04
             rust_target: x86_64-unknown-linux-gnu
+          # GitHub's free Apple Silicon runners are often all taken, and the build gives up after 15 minutes.
           - app: macos
-            os: macos-latest
+            os: macos-26-intel
             rust_target: aarch64-apple-darwin
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
