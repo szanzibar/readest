@@ -347,6 +347,12 @@
             <!-- tauri-file-associations. AUTO-GENERATED. DO NOT REMOVE. -->
         </activity>
 
+        <!-- The installer's answers to Update.kt, which no other app may send. -->
+        <activity-alias
+            android:name="com.bilingify.readest.UpdateStatus"
+            android:targetActivity=".MainActivity"
+            android:exported="false" />
+
         <receiver
             android:name="androidx.media.session.MediaButtonReceiver"
             android:exported="true">

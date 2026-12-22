@@ -350,7 +350,7 @@ class MainActivity : TauriActivity(), KeyDownInterceptor {
 
         handleIncomingIntent(intent)
         Update.onStatus(this, intent)
-        if (savedInstanceState == null) Update.start(this)
+        if (savedInstanceState == null && !Update.isStatus(intent)) Update.start(this)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
             setTaskDescription(
