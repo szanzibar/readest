@@ -103,6 +103,8 @@ export const useLookup = (
 
   const lookup = useMemo(() => {
     let labels: Label[] = [];
+    // Labels turned away from, whose gap stays open while it lies before the page.
+    let held: Label[] = [];
     let count = 0;
     let touch: { doc: Document | null; x: number; y: number } | undefined;
 
@@ -135,6 +137,7 @@ export const useLookup = (
 
     const close = (label: Label) => {
       labels = labels.filter((open) => open !== label);
+      held = held.filter((open) => open !== label);
       label.overlayer.remove(label.key);
       label.closeGap?.();
     };
@@ -248,7 +251,7 @@ export const useLookup = (
         ?.renderer.getContents()
         .find((c) => c.doc === doc);
       if (!content?.overlayer || content.index == null) return false;
-      for (const label of labels) {
+      for (const label of [...labels, ...held]) {
         const other = label.range;
         if (
           other.startContainer.ownerDocument === doc &&
@@ -292,23 +295,41 @@ export const useLookup = (
     };
 
     const closeTurnedAway = () => {
-      const page = getView(bookKey)?.renderer as unknown as HTMLElement | undefined;
+      const page = getView(bookKey)?.renderer as unknown as
+        | (HTMLElement & { scrolled: boolean })
+        | undefined;
       if (!page) return;
       const { left, right, top, bottom } = page.getBoundingClientRect();
+      const centers = (range: Range) => {
+        const doc = range.startContainer.ownerDocument;
+        return doc?.defaultView
+          ? [...range.getClientRects()].map((rect) =>
+              toParentViewportPoint(
+                doc,
+                (rect.left + rect.right) / 2,
+                (rect.top + rect.bottom) / 2,
+              ),
+            )
+          : [];
+      };
       for (const label of labels) {
-        const doc = label.range.startContainer.ownerDocument;
-        const isOnPage =
-          doc?.defaultView &&
-          // A word can run on to the next page.
-          [...label.range.getClientRects()].some((rect) => {
-            const { x, y } = toParentViewportPoint(
-              doc,
-              (rect.left + rect.right) / 2,
-              (rect.top + rect.bottom) / 2,
-            );
-            return x >= left && x <= right && y >= top && y <= bottom;
-          });
-        if (!isOnPage) close(label);
+        // A word can run on to the next page.
+        const isOnPage = centers(label.range).some(
+          ({ x, y }) => x >= left && x <= right && y >= top && y <= bottom,
+        );
+        if (!isOnPage) {
+          labels = labels.filter((open) => open !== label);
+          held.push(label);
+          label.overlayer.remove(label.key);
+        }
+      }
+      // A gap closing before the page pulls the page's first lines back on to the page before it.
+      for (const label of [...held]) {
+        const first = centers(label.range)[0];
+        const isBefore =
+          !!first &&
+          (page.scrolled ? first.y < top : page.dir === 'rtl' ? first.x > right : first.x < left);
+        if (!isBefore) close(label);
       }
     };
 
