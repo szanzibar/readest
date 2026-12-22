@@ -386,7 +386,7 @@ describe('NotionClient note sync', () => {
     const createBody = JSON.parse((fetchMock.mock.calls[1]![1] as RequestInit).body as string);
     const appendBody = JSON.parse((fetchMock.mock.calls[2]![1] as RequestInit).body as string);
     expect(createBody.children[0].paragraph.rich_text[0].text.link.url).toBe(
-      'https://web.readest.com/reader/book-hash',
+      'https://readest.aoeu.dev/reader/book-hash',
     );
     const noteLink = appendBody.children[1].paragraph.rich_text[0].text.link.url as string;
     expect(noteLink).toMatch(

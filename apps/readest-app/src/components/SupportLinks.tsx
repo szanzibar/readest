@@ -1,11 +1,14 @@
 import { FaGithub, FaDiscord, FaReddit } from 'react-icons/fa';
 import { useTranslation } from '@/hooks/useTranslation';
 import { useResponsiveSize } from '@/hooks/useResponsiveSize';
+import { isSelfHosted } from '@/utils/access';
 import Link from './Link';
 
 const SupportLinks = () => {
   const _ = useTranslation();
   const iconSize = useResponsiveSize(24);
+
+  if (isSelfHosted()) return null;
 
   return (
     <div className='my-2 flex flex-col items-center gap-2'>

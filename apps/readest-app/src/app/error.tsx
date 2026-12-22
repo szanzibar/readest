@@ -1,6 +1,7 @@
 'use client';
 
 import posthog from 'posthog-js';
+import { isSelfHosted } from '@/utils/access';
 import { useEffect, useState } from 'react';
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
@@ -118,7 +119,7 @@ export default function ErrorPage({ error, reset }: ErrorPageProps) {
             </div>
           </div>
 
-          <div className='border-base-300 mt-8 border-t pt-6'>
+          <div className='border-base-300 mt-8 border-t pt-6' hidden={isSelfHosted()}>
             <p className='text-base-content/60 text-sm'>
               {_('Need help?')}{' '}
               <a href='mailto:support@readest.com' className='link link-primary'>

@@ -4,6 +4,7 @@ import posthog from 'posthog-js';
 import { ReactNode } from 'react';
 import { PostHogProvider } from 'posthog-js/react';
 import { applyPostHogConsent, getTelemetryDecision } from '@/utils/telemetry';
+import { isSelfHosted } from '@/utils/access';
 import { getAppVersion } from '@/utils/version';
 
 const posthogUrl =
@@ -23,6 +24,7 @@ let initialized = false;
  */
 export const initPostHog = () => {
   if (
+    isSelfHosted() ||
     initialized ||
     typeof window === 'undefined' ||
     process.env['NODE_ENV'] !== 'production' ||

@@ -159,3 +159,14 @@ it('drops Data Sync from Advanced Settings, now Sync Settings under Account', ()
   expect(screen.getByText('Advanced Settings')).toBeTruthy();
   expect(screen.queryByText('Data Sync')).toBeNull();
 });
+
+it('shows no upgrade entry on a self-hosted build', () => {
+  vi.stubEnv('NEXT_PUBLIC_SELF_HOSTED', 'true');
+  render(<SettingsMenu onPullLibrary={vi.fn()} setIsDropdownOpen={mocks.setIsDropdownOpen} />);
+  expect(screen.queryByText('Upgrade to Readest Premium')).toBeNull();
+  vi.unstubAllEnvs();
+
+  cleanup();
+  render(<SettingsMenu onPullLibrary={vi.fn()} setIsDropdownOpen={mocks.setIsDropdownOpen} />);
+  expect(screen.getByText('Upgrade to Readest Premium')).toBeTruthy();
+});

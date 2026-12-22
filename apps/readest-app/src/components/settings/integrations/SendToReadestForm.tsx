@@ -12,6 +12,7 @@ import {
   getCustomizationPurchased,
   getUserProfilePlan,
   isEmailInPlan,
+  isSelfHosted,
 } from '@/utils/access';
 import { navigateToLogin, navigateToProfile } from '@/utils/nav';
 import { eventDispatcher } from '@/utils/event';
@@ -261,7 +262,7 @@ const SendToReadestForm: React.FC<SendToReadestFormProps> = ({ onBack }) => {
         </div>
       ) : (
         <div className='space-y-6'>
-          <div className='w-full'>
+          <div className='w-full' hidden={isSelfHosted()}>
             <SectionTitle className='mb-2'>{_('Your inbound address')}</SectionTitle>
             <div className='card eink-bordered border-base-200 bg-base-100 divide-base-200 overflow-hidden border'>
               <div className='flex items-center gap-2 px-4 py-3'>
@@ -316,7 +317,7 @@ const SendToReadestForm: React.FC<SendToReadestFormProps> = ({ onBack }) => {
             </p>
           </div>
 
-          <div className='w-full'>
+          <div className='w-full' hidden={isSelfHosted()}>
             <SectionTitle className='mb-2'>{_('Approved senders')}</SectionTitle>
             <div className='card eink-bordered border-base-200 bg-base-100 overflow-hidden border'>
               <div className='divide-base-200 divide-y'>

@@ -1,6 +1,11 @@
 import type { TTSWordBoundary } from '@/libs/edgeTTS';
 import { getReadestVoiceAPIBaseUrl } from '@/services/environment';
-import { getAccessToken, getSubscriptionPlan, isVoiceTierInPlan } from '@/utils/access';
+import {
+  getAccessToken,
+  getSubscriptionPlan,
+  isSelfHosted,
+  isVoiceTierInPlan,
+} from '@/utils/access';
 import { fetchWithAuth } from '@/utils/fetch';
 import { readNDJSON } from '@/utils/ndjson';
 import { estimateSentenceSeconds } from '../ttsDuration';
@@ -210,7 +215,7 @@ export class ReadestVoiceProvider implements SpeechProvider {
     // A new session (or day) may have fresh quota.
     this.#quotaExhaustedAt = 0;
     this.#voices = null; // the next listing asks again (plan or catalog may change)
-    return true;
+    return !isSelfHosted();
   }
 
   // Plus voices before Pro ones, each by name.
@@ -221,7 +226,7 @@ export class ReadestVoiceProvider implements SpeechProvider {
 
   // Boots a worker when the voice picker opens; once per provider.
   warmup(): void {
-    if (this.#warmupFired) return;
+    if (this.#warmupFired || isSelfHosted()) return;
     this.#warmupFired = true;
     fetchWithAuth(`${getReadestVoiceAPIBaseUrl()}/tts/readest`, {
       method: 'POST',
@@ -330,6 +335,7 @@ export class ReadestVoiceProvider implements SpeechProvider {
   // service is always on: the last list the server gave answers at once and
   // outlives any failed or slow request (offline, cold server).
   async #fetchVoices(): Promise<TTSVoice[]> {
+    if (isSelfHosted()) return [];
     const token = await getAccessToken();
     const refreshed = this.#fetchCatalog(token);
     const catalog = readSavedCatalog() ?? (await refreshed) ?? [];

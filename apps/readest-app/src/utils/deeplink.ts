@@ -12,6 +12,8 @@ export type AnnotationDeepLink = {
  */
 export type AnnotationLinkType = 'app' | 'web';
 
+const WEB_HOSTS = [new URL(READEST_WEB_BASE_URL).host, 'web.readest.com'];
+
 const ANNOTATION_PATH_PREFIX = '/o/book/';
 
 /**
@@ -39,7 +41,7 @@ const parseReadestUrl = (
   } else if (
     allowWebHost &&
     (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
-    parsed.host === 'web.readest.com'
+    WEB_HOSTS.includes(parsed.host)
   ) {
     segments = parsed.pathname.split('/').filter(Boolean);
 
@@ -156,7 +158,7 @@ export const parseDeviceLinkDeepLink = (url: string): { code: string } | null =>
   const isAppLink = parsed.protocol === 'readest:' && parsed.host === 'link' && path === '';
   const isWebLink =
     (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
-    parsed.host === 'web.readest.com' &&
+    WEB_HOSTS.includes(parsed.host) &&
     path === '/link';
   if (!isAppLink && !isWebLink) return null;
   return { code: parsed.searchParams.get('code') ?? '' };

@@ -11,6 +11,11 @@ describe('parseBookDeepLink', () => {
       bookHash: 'abc123',
     });
   });
+  it('parses the web form on our own host', () => {
+    expect(parseBookDeepLink('https://readest.aoeu.dev/o/book/abc123')).toEqual({
+      bookHash: 'abc123',
+    });
+  });
   it('surfaces the Android Auto autoplay flag', () => {
     expect(parseBookDeepLink('readest://book/abc123?autoplay=tts')).toEqual({
       bookHash: 'abc123',

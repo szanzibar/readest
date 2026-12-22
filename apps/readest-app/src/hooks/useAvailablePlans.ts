@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { fetchAndTransformIAPPlans, isIAPAvailable } from '@/libs/payment/iap/client';
 import { fetchStripePlans } from '@/libs/payment/stripe/client';
+import { isSelfHosted } from '@/utils/access';
 import { AvailablePlan } from '@/types/quota';
 import { stubTranslation as _ } from '@/utils/misc';
 
@@ -28,6 +29,7 @@ export const useAvailablePlans = ({ hasIAP, onError }: UseAvailablePlansParams) 
   const [error, setError] = useState<Error | null>(null);
 
   useEffect(() => {
+    if (isSelfHosted()) return;
     const fetchPlans = async () => {
       setLoading(true);
       setError(null);

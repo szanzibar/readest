@@ -18,6 +18,7 @@ import type { PlanType } from '@/types/quota';
 import type { GiftCardsResponse, GiftPrice } from '@/types/gift';
 import { navigateBackFromProfile } from '@/utils/nav';
 import { eventDispatcher } from '@/utils/event';
+import { isSelfHosted } from '@/utils/access';
 import { isTauriAppPlatform } from '@/services/environment';
 import { getPlanDetails, shouldUseBillingPortal } from './utils/plan';
 import { Toast } from '@/components/Toast';
@@ -158,7 +159,7 @@ const ProfilePage = () => {
   // what sets the plan, for the plan cards and Manage Subscription.
   const signedIn = !!(user && token);
   useEffect(() => {
-    if (!signedIn) return;
+    if (!signedIn || isSelfHosted()) return;
     const claimThenLoad = async () => {
       try {
         if ((await claimGiftCards()) > 0) await refresh();
@@ -185,7 +186,7 @@ const ProfilePage = () => {
   const [giftPrices, setGiftPrices] = useState<GiftPrice[]>([]);
   const giftsThroughIAP = appService?.hasIAP;
   useEffect(() => {
-    if (giftsThroughIAP === undefined) return;
+    if (giftsThroughIAP === undefined || isSelfHosted()) return;
     let stale = false;
     fetchGiftPrices(giftsThroughIAP)
       .then((next) => {
@@ -534,7 +535,7 @@ const ProfilePage = () => {
                   </div>
                 ) : (
                   <>
-                    <div className='flex flex-col gap-y-8 px-2 sm:px-6'>
+                    <div className='flex flex-col gap-y-8 px-2 sm:px-6' hidden={isSelfHosted()}>
                       <PlansComparison
                         availablePlans={availablePlans}
                         userPlan={userProfilePlan}
@@ -545,7 +546,7 @@ const ProfilePage = () => {
                         onGiftCard={handleGiftCard}
                       />
                     </div>
-                    <div className='px-6'>
+                    <div className='px-6' hidden={isSelfHosted()}>
                       <PlansFaq />
                     </div>
                     <div className='flex flex-col gap-y-8 px-6'>

@@ -22,7 +22,7 @@ import { start, cancel, onUrl, onInvalidUrl } from '@fabianlars/tauri-plugin-oau
 import { openUrl } from '@tauri-apps/plugin-opener';
 import { invoke } from '@tauri-apps/api/core';
 import { handleAuthCallback, parseOAuthCallbackUrl } from '@/helpers/auth';
-import { getUserProfilePlan } from '@/utils/access';
+import { getUserProfilePlan, isSelfHosted } from '@/utils/access';
 import { getHorizontalInsetStyle } from '@/utils/insets';
 import { checkSignInDeviceLimit, hasDeviceLimit, signOutSyncDevice } from '@/libs/syncDevices';
 import type { SyncDevice, SyncDevicesResponse } from '@/utils/syncDevices';
@@ -202,7 +202,7 @@ export default function AuthPage() {
     }
     if (accessToken) {
       let nextPath = next ?? '/';
-      if (getUserProfilePlan(accessToken) === 'free') {
+      if (!isSelfHosted() && getUserProfilePlan(accessToken) === 'free') {
         nextPath = '/user';
       }
       heldDestination.current = type === 'recovery' ? '/auth/recovery' : nextPath;

@@ -1,10 +1,13 @@
 import { useEnv } from '@/context/EnvContext';
 import { useTranslation } from '@/hooks/useTranslation';
+import { isSelfHosted } from '@/utils/access';
 import Link from './Link';
 
 const LegalLinks = () => {
   const _ = useTranslation();
   const { appService } = useEnv();
+
+  if (isSelfHosted()) return null;
 
   const termsUrl =
     appService?.isIOSApp || appService?.isMacOSApp
