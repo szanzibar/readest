@@ -18,8 +18,11 @@ const LINE_HEIGHT = 1.35;
 const sizeOf = (text: string, letters: number, pageWidth: number) => {
   const fontSize = Math.max(12, letters * 0.65);
   // Most fonts' letters are about half as wide as high.
-  const lines = Math.ceil((text.length * fontSize * 0.5) / pageWidth);
-  return { fontSize, lines, height: (lines + 0.2) * LINE_HEIGHT * fontSize };
+  const width = text.length * fontSize * 0.5;
+  // A line grows from its word towards the page's middle, so it has half the page; more takes it all.
+  const wide = width > pageWidth / 2 - MARGIN;
+  const lines = wide ? Math.ceil(width / (pageWidth - 2 * MARGIN)) : 1;
+  return { fontSize, lines, wide, height: (lines + 0.2) * LINE_HEIGHT * fontSize };
 };
 
 const WORD_START = /^[\p{L}\p{M}\p{N}\u00ad]*/u;
@@ -102,13 +105,13 @@ const boxOn = (rects: Rect[], text: string, onClick: () => void) => {
   const page = first.page ?? { left: 0, top: 0, right: window.innerWidth, bottom: Infinity };
   const letters = Math.min(...rects.map((rect) => rect.height));
   const size = sizeOf(text, letters, page.right - page.left);
-  const { fontSize, lines } = size;
+  const { fontSize, lines, wide } = size;
   const above = first.top - page.top >= size.height - 1;
   const anchor = above ? first : last;
   // It grows towards the middle of the page, where there is room for a long translation.
   const growsRight = anchor.left + anchor.right < page.left + page.right;
-  const left = lines > 1 || !growsRight ? page.left + MARGIN : anchor.left;
-  const right = lines > 1 || growsRight ? page.right - MARGIN : anchor.right;
+  const left = wide || !growsRight ? page.left + MARGIN : anchor.left;
+  const right = wide || growsRight ? page.right - MARGIN : anchor.right;
 
   const box = document.createElementNS(SVG, 'foreignObject');
   const height = (lines + 2) * LINE_HEIGHT * fontSize;
