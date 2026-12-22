@@ -13,6 +13,10 @@ We read German novels in Readest, and it can't translate a word as its sentence 
 
 Pocket ID at https://auth.aoeu.dev is GoTrue's custom provider `custom:pocket-id`. It lives in the auth database, made with GoTrue's admin API (`POST /auth/v1/admin/custom-providers`), so it isn't in any file here. Its Pocket ID client "Readest" is public with PKCE and only lets in the group `paseo`.
 
+The server takes no new accounts (`DISABLE_SIGNUP=true` in nuc1's `.env`), so only Steven's can sign in, sync or translate. To add someone, set it to `false`, run `docker compose up -d auth`, and close it again after their first sign-in.
+
+The Anthropic key is only in nuc1's `.env`. The apps ask our server, which asks Anthropic, so no build ever holds the key.
+
 ## Releasing
 
 A push to `main` builds the server image and all the apps (`.github/workflows/fork-release.yml`). The desktop apps offer the update by themselves. The Android app downloads it in the background and installs it without asking at its next start, then opens again. The first time, Android asks once to allow installs from Readest. nuc1 takes the new server image every morning, or right away with `~/homelab/readest/src/docker/update.sh`.
@@ -23,9 +27,16 @@ The signing keys are GitHub secrets, with the originals in `~/.config/readest-si
 
 ## Taking in upstream's changes
 
+A Paseo schedule on Steven's computer checks for a new upstream release every Monday and opens a pull request here with it. Merging the pull request ships it to every device. Merge it with "Create a merge commit", since a squash makes the next merge conflict with everything again.
+
+By hand, or to do what the schedule does:
+
 ```sh
 git fetch upstream --tags
-git merge <newest release tag>
+git merge <newest v0.* tag>
+git submodule update --init --recursive
 ```
 
-Upstream's other workflows are disabled on GitHub instead of deleted, so they don't conflict here. Disable any new ones with `gh workflow disable`.
+Then run `pnpm install`, `pnpm test --run` and `pnpm lint`. In a conflict, keep upstream's version and put our small edit back on top.
+
+Upstream's other workflows are disabled on GitHub instead of deleted, so they don't conflict here. After a merge that adds one, disable it with `gh workflow disable`.
