@@ -111,8 +111,11 @@ export const useLookup = (
     // next line.
     const includeTouched = (range: Range) => {
       const doc = range.startContainer.ownerDocument!;
-      if (touch?.doc !== doc) return;
-      const word = getWordRangeFromPoint(doc, touch.x, touch.y, lang);
+      const touched = touch;
+      // Once, so a word the reader drags out of the selection doesn't come back.
+      touch = undefined;
+      if (touched?.doc !== doc) return;
+      const word = getWordRangeFromPoint(doc, touched.x, touched.y, lang);
       if (!word) return;
       const between = doc.createRange();
       if (range.comparePoint(word.startContainer, word.startOffset) < 0) {
