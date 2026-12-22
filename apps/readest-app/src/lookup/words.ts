@@ -9,7 +9,7 @@ import { useVocabularyStore } from '@/store/vocabularyStore';
 export type Spot = Pick<VocabularyOccurrence, 'text' | 'sentence' | 'bookHash'>;
 
 const SOFT_HYPHEN = /\u00ad/g;
-const WORD = /[\p{L}\p{M}\p{N}\u00ad]+/gu;
+const WORD = /[\p{L}\p{M}\p{N}]+/gu;
 const CLAUSE_END = /[.,;:!?…()»«›‹"“”„–—]/;
 /** Between a verb and its separated prefix, as in "hörte … auf". */
 const SPLIT = ' … ';
@@ -96,11 +96,13 @@ export const formFinder = (forms: readonly string[]) => {
   }
   const phrasePattern = phrases.length ? namePattern(phrases) : null;
 
-  return (text: string): [number, number][] => {
+  return (raw: string): [number, number][] => {
+    // Soft hyphens split words and phrases alike, so they are matched without them.
+    const text = raw.replace(SOFT_HYPHEN, '');
     const found: [number, number][] = [];
-    const words = [...text.matchAll(WORD)].map(({ 0: match, index }) => ({
-      word: match.replace(SOFT_HYPHEN, ''),
-      at: [index, index + match.length] as [number, number],
+    const words = [...text.matchAll(WORD)].map(({ 0: word, index }) => ({
+      word,
+      at: [index, index + word.length] as [number, number],
     }));
     for (const [i, { word, at }] of words.entries()) {
       if (single.has(word)) found.push(at);
@@ -117,29 +119,82 @@ export const formFinder = (forms: readonly string[]) => {
     for (const match of phrasePattern ? text.matchAll(phrasePattern) : []) {
       if (startsWord(text, match)) found.push([match.index, match.index + match[0].length]);
     }
-    return found;
+    if (text.length === raw.length) return found;
+    const kept = [...raw.matchAll(/[^\u00ad]/g)].map(({ index }) => index);
+    return found.map(([start, end]) => [kept[start]!, kept[end - 1]! + 1]);
   };
 };
 
 const HIGHLIGHT = 'looked-up';
 const STYLE_ID = 'readest-looked-up';
 
-/** Underlines `forms` and `spots` in a section's text, without touching the book's DOM. */
-export const underline = (doc: Document, forms: readonly string[], spots: readonly Range[]) => {
+const BLOCKS = new Set(
+  'p div li ul ol dl dt dd blockquote pre h1 h2 h3 h4 h5 h6 section article aside header footer figure figcaption table tr td th hr'.split(
+    ' ',
+  ),
+);
+
+const blockOf = (node: Node) => {
+  let element = node.parentElement;
+  while (element && !BLOCKS.has(element.localName)) element = element.parentElement;
+  return element;
+};
+
+/**
+ * Underlines what `find` finds and the `spots` in a section's text, without touching the book's DOM.
+ * It looks in each block's text as a whole, so markup inside a phrase doesn't hide it.
+ */
+export const underline = (
+  doc: Document,
+  find: ReturnType<typeof formFinder>,
+  spots: readonly Range[],
+) => {
   const win = doc.defaultView as (Window & typeof globalThis) | null;
   // Missing in WebKit before 17.2: no underlines there.
   if (!win?.CSS?.highlights || !doc.body) return;
   const highlight = new win.Highlight(...spots);
-  const find = formFinder(forms);
-  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_TEXT);
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    for (const [start, end] of find(node.nodeValue ?? '')) {
+  let block: Element | null = null;
+  let nodes: Text[] = [];
+  let text = '';
+  const flush = () => {
+    for (const [start, end] of find(text)) {
       const range = doc.createRange();
-      range.setStart(node, start);
-      range.setEnd(node, end);
+      let at = 0;
+      for (const node of nodes) {
+        const next = at + node.length;
+        if (start >= at && start < next) range.setStart(node, start - at);
+        if (end > at && end <= next) range.setEnd(node, end - at);
+        at = next;
+      }
       highlight.add(range);
     }
+    nodes = [];
+    text = '';
+  };
+  const walker = doc.createTreeWalker(doc.body, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+    acceptNode: (node) =>
+      node.nodeType === Node.TEXT_NODE
+        ? NodeFilter.FILTER_ACCEPT
+        : (node as Element).hasAttribute('cfi-inert')
+          ? NodeFilter.FILTER_REJECT
+          : (node as Element).localName === 'br'
+            ? NodeFilter.FILTER_ACCEPT
+            : NodeFilter.FILTER_SKIP,
+  });
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (node.nodeType !== Node.TEXT_NODE) {
+      flush();
+      continue;
+    }
+    const own = blockOf(node);
+    if (own !== block) {
+      flush();
+      block = own;
+    }
+    nodes.push(node as Text);
+    text += node.nodeValue;
   }
+  flush();
   win.CSS.highlights.set(HIGHLIGHT, highlight);
   if (!doc.getElementById(STYLE_ID)) {
     const style = doc.createElement('style');

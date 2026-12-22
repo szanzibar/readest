@@ -6,6 +6,7 @@ import {
   lookedUpSpots,
   savedTranslation,
   setKnown,
+  underline,
 } from '@/lookup/words';
 import { useVocabularyStore } from '@/store/vocabularyStore';
 
@@ -17,8 +18,25 @@ const store = () => useVocabularyStore.getState();
 const found = (text: string) =>
   formFinder(lookedUpForms('de'))(text).map(([start, end]) => text.slice(start, end));
 
+const underlined = () =>
+  [...(window.CSS.highlights.get('looked-up') ?? [])].map((range) => range.toString());
+
+const underlineBody = (html: string, forms = lookedUpForms('de')) => {
+  document.body.innerHTML = html;
+  underline(document, formFinder(forms), []);
+  return underlined();
+};
+
 describe('words translated in place', () => {
   beforeEach(() => {
+    Object.assign(window, {
+      CSS: { highlights: new Map() },
+      Highlight: class extends Set<Range> {
+        constructor(...ranges: Range[]) {
+          super(ranges);
+        }
+      },
+    });
     useVocabularyStore.setState({ entries: {}, version: 0 });
     store().recordLookup({ word: 'aufhören', lang: 'de', occurrence });
   });
@@ -90,5 +108,46 @@ describe('words translated in place', () => {
     const sentence = 'Ein Sack.';
     store().recordLookup({ word: 'Sack', lang: 'de', occurrence: { sentence, at: 3 } });
     expect(found('Ein Sack.')).toEqual([]);
+  });
+
+  describe('with a phrase and a separable verb looked up', () => {
+    beforeEach(() => {
+      const phrase = { text: 'die Nase voll', translation: 'fed up', sentence: 's', at: 2 };
+      store().recordLookup({ word: phrase.text, lang: 'de', occurrence: phrase });
+    });
+
+    it('finds a phrase through soft hyphens', () => {
+      expect(found('Er hatte die Na\u00adse voll.')).toEqual(['die Na\u00adse voll']);
+    });
+
+    it('underlines a phrase and a verb that markup splits', () => {
+      expect(underlineBody('<p>Er hatte die <em>Nase</em> voll.</p>')).toEqual(['die Nase voll']);
+      expect(underlineBody('<p>Er <i>hörte</i> mit <b>dem</b> Rauchen <em>au</em>f.</p>')).toEqual([
+        'hörte',
+        'auf',
+      ]);
+    });
+
+    it('matches within a block and skips inert content', () => {
+      expect(underlineBody('<p>die</p><p>Nase voll</p>')).toEqual([]);
+      expect(underlineBody('<p>die<br>Nase voll</p>')).toEqual([]);
+      expect(underlineBody('<div><p>die</p>Nase voll</div>')).toEqual([]);
+      expect(underlineBody('<p>die Nase <span cfi-inert>voll</span></p>')).toEqual([]);
+      expect(underlineBody('<p>die<span cfi-inert> gap</span> Nase voll</p>')).toHaveLength(1);
+    });
+
+    it('keeps its underline while a gap opens and closes inside it', () => {
+      underlineBody('<p>Er hatte die Nase voll.</p>');
+      const text = document.querySelector('p')!.firstChild!;
+      const gap = document.createElement('span');
+      gap.setAttribute('cfi-inert', '');
+      const at = document.createRange();
+      at.setStart(text, 'Er hatte die '.length);
+      at.insertNode(gap);
+      expect(underlined()).toEqual(['die Nase voll']);
+      gap.remove();
+      document.querySelector('p')!.normalize();
+      expect(underlined()).toEqual(['die Nase voll']);
+    });
   });
 });

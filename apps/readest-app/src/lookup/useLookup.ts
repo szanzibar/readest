@@ -19,6 +19,7 @@ import { labelAt, openGap } from './label';
 import {
   knownForms,
   lookedUpForms,
+  formFinder,
   lookedUpSpots,
   phraseAround,
   savedTranslation,
@@ -55,6 +56,9 @@ const SOFT_HYPHEN = /\u00ad/g;
 const MAX_PHRASE_WORDS = 8;
 // A tap this close to the page's side turns it. Margins alone are too thin for a thumb on a phone.
 const EDGE = 24;
+
+const sameList = (a: readonly string[], b: readonly string[]) =>
+  a.length === b.length && a.every((item, i) => item === b[i]);
 
 const HAS_WORD = /[\p{L}\p{N}]/u;
 
@@ -331,7 +335,11 @@ export const useLookup = (
     return () => eventDispatcher.offSync('iframe-single-click', lookup.tap);
   }, [lookup]);
 
-  const looked = useRef({ forms: [] as string[], spots: [] as string[] });
+  const looked = useRef({
+    forms: [] as string[],
+    spots: [] as string[],
+    find: formFinder([]),
+  });
   const prepare = (doc: Document, index: number) => {
     doc.addEventListener('touchstart', lookup.onTouch, { passive: true });
     const spots = looked.current.spots.flatMap((cfi) => {
@@ -339,7 +347,7 @@ export const useLookup = (
       const range = spot?.index === index && spot.anchor(doc);
       return range && 'startContainer' in range ? [range] : [];
     });
-    underline(doc, looked.current.forms, spots);
+    underline(doc, looked.current.find, spots);
   };
   useFoliateEvents(view, {
     onLoad: (event: Event) => {
@@ -351,15 +359,20 @@ export const useLookup = (
 
   const bookHash = getBookData(bookKey)?.book?.hash;
   useEffect(() => {
-    const refresh = () => {
-      looked.current = { forms: lookedUpForms(lang), spots: lookedUpSpots(lang, bookHash) };
+    const refresh = (forms: string[], spots: string[]) => {
+      looked.current = { forms, spots, find: formFinder(forms) };
       for (const { doc, index } of view?.renderer.getContents() ?? []) {
         if (index != null) prepare(doc, index);
       }
     };
-    refresh();
+    refresh(lookedUpForms(lang), lookedUpSpots(lang, bookHash));
     return useVocabularyStore.subscribe((state, previous) => {
-      if (state.version !== previous.version) refresh();
+      if (state.version === previous.version) return;
+      const forms = lookedUpForms(lang);
+      const spots = lookedUpSpots(lang, bookHash);
+      if (!sameList(forms, looked.current.forms) || !sameList(spots, looked.current.spots)) {
+        refresh(forms, spots);
+      }
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, lang, bookHash, contentEpoch]);
