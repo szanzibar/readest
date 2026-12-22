@@ -19,7 +19,7 @@ import {
 } from '@/services/tts';
 import { DEFAULT_SENTENCE_GAP_SEC } from '@/services/tts/EdgeTTSClient';
 import { loadOverlayRecording } from '@/services/audiobookshelf/overlayRecording';
-import { resolveTargetLang } from '@/services/translators/utils';
+import { getTTSTargetLang } from '@/services/translators/utils';
 import { DEFAULT_PARAGRAPH_GAP_SEC, TTSLoopState } from '@/services/tts/TTSController';
 import { scaleGapForRate } from '@/services/tts/gap';
 import { eventDispatcher } from '@/utils/event';
@@ -131,6 +131,8 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
   // ttsClientsInited before its attach resolves, and the mini player would
   // otherwise keep that first render's sentence labels.
   const [audioTransport, setAudioTransport] = useState(false);
+  // Whether the large step moves by page (a PDF) rather than by paragraph.
+  const [stepsByPage, setStepsByPage] = useState(false);
   // These flags read the active client's capabilities, which change with the
   // voice (a book's own narrator is a voice), so they are state rather than a
   // render-time probe: switching voices has to redraw the player.
@@ -140,6 +142,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
   const syncClientCapabilities = useCallback(() => {
     const controller = ttsControllerRef.current;
     setAudioTransport(controller?.usesAudioTransport() ?? false);
+    setStepsByPage(controller?.stepsByPage() ?? false);
     setSupportsLyrics(controller?.supportsLyrics() ?? false);
     setSupportsNarrationTimeSkip(controller?.supportsNarrationTimeSkip() ?? false);
   }, []);
@@ -600,7 +603,14 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
             : range;
         followSentenceAcrossPages(followRange);
       } else {
-        followInScrolledView(view, range, viewSettings, jump, ttsController.followsWords);
+        followInScrolledView(
+          view,
+          range,
+          viewSettings,
+          jump,
+          ttsController.followsWords,
+          ttsController.loopState !== 'ab',
+        );
       }
     };
 
@@ -628,7 +638,16 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
       jumpNextFollowRef.current = false;
       if (placesScrolledFollow(view)) {
         const viewSettings = getViewSettings(bookKey);
-        if (viewSettings) followInScrolledView(view, wordRange, viewSettings, jump);
+        if (viewSettings) {
+          followInScrolledView(
+            view,
+            wordRange,
+            viewSettings,
+            jump,
+            false,
+            ttsController.loopState !== 'ab',
+          );
+        }
         return;
       }
       const visibleRange = getProgress(bookKey)?.range as Range | undefined;
@@ -818,7 +837,14 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
       const doc = contents.find((x) => x.index === index)?.doc;
       const range = doc && anchor(doc);
       if (range && isRendered(range)) {
-        followInScrolledView(view, range, viewSettings, true, ttsController.followsWords);
+        followInScrolledView(
+          view,
+          range,
+          viewSettings,
+          true,
+          ttsController.followsWords,
+          ttsController.loopState !== 'ab',
+        );
       }
     });
     observer.observe(renderer);
@@ -892,28 +918,10 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     return estimateTTSTime(progress, rate);
   }, [progress, viewSettings?.ttsRate]);
 
-  const getTTSTargetLang = useCallback((): string | null => {
-    const vs = getViewSettings(bookKey);
-    const ttsReadAloudText = vs?.ttsReadAloudText;
-    if (vs?.translationEnabled && ttsReadAloudText === 'translated') {
-      return resolveTargetLang(vs?.translateTargetLang, bookData?.book) || getLocale();
-    } else if (vs?.translationEnabled && ttsReadAloudText === 'source') {
-      return bookData?.book?.primaryLanguage || '';
-    }
-    return null;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [
-    bookKey,
-    getBookData,
-    getViewSettings,
-    viewSettings?.translationEnabled,
-    viewSettings?.ttsReadAloudText,
-    viewSettings?.translateTargetLang,
-  ]);
-
+  const ttsTargetLang = getTTSTargetLang(viewSettings, bookData?.book);
   useEffect(() => {
-    ttsControllerRef.current?.setTargetLang(getTTSTargetLang() || '');
-  }, [getTTSTargetLang]);
+    ttsControllerRef.current?.setTargetLang(ttsTargetLang);
+  }, [bookKey, ttsTargetLang]);
 
   // SSML preprocessing
   const transformCtx: TransformContext = useMemo(
@@ -1171,6 +1179,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
         // disqualifies the app from Now Playing and fought the claim.
         setTtsClientsInitialized(false);
         setAudioTransport(false);
+        setStepsByPage(false);
         setSupportsLyrics(false);
         setVoiceId('');
 
@@ -1287,7 +1296,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
           // so it must not be treated as a one-shot utterance that stops the
           // session the moment the first clip ends.
           ttsController.speak(ssml, oneTime && !narrateSelection, () => handleStop(bookKey));
-          ttsController.setTargetLang(getTTSTargetLang() || '');
+          ttsController.setTargetLang(getTTSTargetLang(getViewSettings(bookKey), bookData.book));
         } else {
           // Nothing to speak: roll back the optimistic playing state.
           setIsPlaying(false);
@@ -1655,6 +1664,7 @@ export const useTTSControl = ({ bookKey, onRequestHidePanel }: UseTTSControlProp
     handleGetLyricPage,
     handlePlayFromLyric,
     audioTransport,
+    stepsByPage,
     supportsLyrics,
     supportsNarrationTimeSkip,
     buffering,

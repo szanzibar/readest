@@ -1360,7 +1360,7 @@ export const pickFresherReadingStatus = (
 type CoverFields = Pick<Book, 'coverHash' | 'coverUpdatedAt'>;
 type CoverSyncFields = Pick<
   Book,
-  'coverHash' | 'coverUpdatedAt' | 'coverDownloadedAt' | 'deletedAt' | 'uploadedAt'
+  'coverHash' | 'coverUpdatedAt' | 'coverDownloadedAt' | 'deletedAt' | 'uploadedAt' | 'url'
 >;
 
 const coverMs = (t?: number | null) => t ?? 0;
@@ -1380,7 +1380,12 @@ const coverMs = (t?: number | null) => t ?? 0;
  *    copy before its own push lands.
  */
 export const needsCoverRefresh = (local: CoverSyncFields, synced: CoverSyncFields): boolean => {
-  if (synced.deletedAt || !synced.uploadedAt) return false;
+  if (synced.deletedAt) return false;
+  if (!synced.uploadedAt) {
+    // A feed can have a custom cover in storage without a book file (#9096).
+    if (!isFeedBook(synced) || !synced.coverHash) return false;
+    if (coverMs(local.coverUpdatedAt) > coverMs(synced.coverUpdatedAt)) return false;
+  }
   if (!local.coverDownloadedAt) return true; // first download
   if (!synced.coverHash) return false; // nothing to compare (legacy book)
   if (coverMs(synced.coverUpdatedAt) <= coverMs(local.coverUpdatedAt)) return false;
@@ -1456,10 +1461,18 @@ export const getBookContextMenuItemIds = (
   if (!isFeedBook(book)) {
     if (book.uploadedAt && !book.downloadedAt) ids.push('download');
     // A BookOrbit book stays out of cloud storage: the server holds the file.
-    if (!book.uploadedAt && book.downloadedAt && !isBookOrbitSyncedBook(book)) ids.push('upload');
+    // So does an imported M4B, until syncing audio is decided (#8770).
+    if (
+      !book.uploadedAt &&
+      book.downloadedAt &&
+      !isBookOrbitSyncedBook(book) &&
+      !isAudiobook(book)
+    ) {
+      ids.push('upload');
+    }
     // Share is offered for any local-or-uploaded book; the dialog uploads first
     // if the book hasn't been pushed yet.
-    if (book.downloadedAt || book.uploadedAt) ids.push('share');
+    if ((book.downloadedAt || book.uploadedAt) && !isAudiobook(book)) ids.push('share');
     // LocalSend needs the file on this device; cloud-only books are excluded.
     if (opts?.localSend && (book.downloadedAt || book.filePath)) ids.push('sendNearby');
   }

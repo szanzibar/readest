@@ -89,6 +89,8 @@ export const SUPPORTED_BOOK_EXTS = [
   // entry point lets them through to that conversion.
   'docx',
   'rtf',
+  // An audiobook: importBook reads its tags, and it plays in the player (#9153).
+  'm4b',
 ];
 export const BOOK_ACCEPT_FORMATS = SUPPORTED_BOOK_EXTS.map((ext) => `.${ext}`).join(', ');
 export const BOOK_UNGROUPED_NAME = '';
@@ -446,6 +448,7 @@ export const DEFAULT_BOOK_LAYOUT: BookLayout = {
   scrolled: false,
   scrolledDirection: 'vertical',
   webtoonMode: false,
+  trimComicMargins: false,
   lockHorizontalPan: false,
   noContinuousScroll: false,
   disableClick: false,
@@ -538,6 +541,9 @@ export const DEFAULT_EINK_VIEW_SETTINGS: Partial<ViewSettings> = {
   isEink: true,
   animated: false,
   volumeKeysToFlip: true,
+  // Pages turn by tapping, as on phones: waiting out a double tap delays every
+  // turn (Readest Lite on a Kindle is e-ink without being mobile).
+  disableDoubleClick: true,
   // Matches the text-sm the header/footer used to hard-code in e-ink mode,
   // so e-ink devices keep their larger chrome once the size is configurable.
   headerFooterFontSize: 14,
