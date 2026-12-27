@@ -4,6 +4,7 @@ import {
   knownForms,
   lookedUpForms,
   lookedUpSpots,
+  markKnown,
   savedTranslation,
   setKnown,
   underline,
@@ -102,6 +103,27 @@ describe('words translated in place', () => {
     expect(savedTranslation('de', spot)?.isKnown).toBe(true);
     setKnown('aufhören', 'de', false);
     expect(lookedUpForms('de')).toContain('hörte … auf');
+  });
+
+  it('clears the underline of a known word that was filed under two entries', () => {
+    const at = { sentence: 's', translation: 'a', at: 3 };
+    const eine = { ...at, text: 'eine', forms: ['eine', 'einer', 'einen'] };
+    store().recordLookup({ word: 'eine', lang: 'de', occurrence: eine });
+    store().recordLookup({
+      word: 'ein',
+      lang: 'de',
+      occurrence: { ...at, text: 'einer', forms: [] },
+    });
+    markKnown('ein', 'de', 'einer');
+    expect(found('Einer sah eine Frau und einen Hund.')).toEqual([]);
+    expect(found('Er hörte auf.')).toEqual(['hörte', 'auf']);
+  });
+
+  it('keeps a verb underlined when a separable verb made from it is known', () => {
+    const hören = { text: 'hört', translation: 'hears', sentence: 's', forms: ['hörte'], at: 3 };
+    store().recordLookup({ word: 'hören', lang: 'de', occurrence: hören });
+    markKnown('aufhören', 'de', 'hörte');
+    expect(found('Er hörte auf.')).toEqual(['hörte']);
   });
 
   it('leaves words that were only looked up in a dictionary alone', () => {

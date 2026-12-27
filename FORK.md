@@ -4,7 +4,7 @@ We read German novels in Readest, and it can't translate a word as its sentence 
 
 ## What we changed
 
-- Tap a word, or press and drag over a phrase, to translate it above the text. The code is in `apps/readest-app/src/lookup` and `apps/readest-app/src/app/api/lookup`. Upstream's Instant Translate button switches it on and off.
+- Tap a word, or press and drag over a phrase, to translate it above the text. Tapping the word next to an open translation makes them one phrase. The code is in `apps/readest-app/src/lookup` and `apps/readest-app/src/app/api/lookup`. Upstream's Instant Translate button switches it on and off.
 - The app installs as `dev.aoeu.readest` and updates from this repo's releases.
 - Sign-in is Pocket ID only.
 - `docker/compose.homelab.yaml` adapts upstream's server to nuc1.

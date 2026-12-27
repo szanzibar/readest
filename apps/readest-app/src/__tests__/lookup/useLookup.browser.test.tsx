@@ -8,7 +8,7 @@ import { useVocabularyStore } from '@/store/vocabularyStore';
 
 const mock = vi.hoisted(() => ({
   view: null as unknown,
-  answer: async (): Promise<unknown> => ({
+  answer: async (_asked: { text?: string; lemma?: string }): Promise<unknown> => ({
     translation: 'Eine lange Übersetzung. '.repeat(14),
     lemma: 'Hund',
   }),
@@ -32,7 +32,10 @@ vi.mock('@/store/bookDataStore', () => {
   return { useBookDataStore: (select: (s: typeof state) => unknown) => select(state) };
 });
 vi.mock('@/utils/fetch', () => ({
-  fetchWithAuth: async () => ({ json: mock.answer }),
+  fetchWithAuth: async (_url: string, { body }: { body: string }) => {
+    const { answer } = mock;
+    return { json: () => answer(JSON.parse(body)) };
+  },
 }));
 
 import { useLookup } from '@/lookup/useLookup';
@@ -225,5 +228,89 @@ describe('a page turn with a lookup open', () => {
       occurrence: { text: 'Hund', sentence: 's', translation: 'dog', forms: ['Hund'], at: 1 },
     });
     expect(drawn()).not.toBe(first);
+  });
+});
+
+describe('tapping words next to each other', () => {
+  const asked: string[] = [];
+  beforeEach(async () => {
+    asked.length = 0;
+    overlayer.add.mockClear();
+    useVocabularyStore.setState({ entries: {}, version: 0 });
+    mock.answer = async ({ text = '', lemma }) => {
+      if (lemma) return { forms: [lemma] };
+      asked.push(text);
+      return { translation: `<${text}>`, ...(!/\s/.test(text) && { lemma: text }) };
+    };
+    await open('paginated');
+  });
+  afterEach(() => paginator.remove());
+
+  const tap = async (word: string, line = 1) => {
+    const p = doc().querySelectorAll('p')[line - 1]!;
+    const walker = doc().createTreeWalker(p, NodeFilter.SHOW_TEXT);
+    const range = doc().createRange();
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const at = node.nodeValue!.indexOf(word);
+      if (at < 0) continue;
+      range.setStart(node, at);
+      range.setEnd(node, at + word.length);
+    }
+    const rect = range.getBoundingClientRect();
+    const frame = doc().defaultView!.frameElement!.getBoundingClientRect();
+    const handled = eventDispatcher.dispatchSync('iframe-single-click', {
+      bookKey: 'book',
+      windowX: frame.left + (rect.left + rect.right) / 2,
+      windowY: frame.top + (rect.top + rect.bottom) / 2,
+    });
+    expect(handled).toBe(true);
+    await afterPaint();
+  };
+  const saved = () =>
+    Object.values(useVocabularyStore.getState().entries)
+      .filter((entry) => !entry.deletedAt)
+      .map((entry) => entry.word);
+
+  it('translates them as one phrase and saves only that', async () => {
+    renderHook(() => useLookup('book', 0, () => {}));
+    await tap('lief');
+    expect(saved()).toEqual(['lief']);
+    await tap('durch');
+    await tap('Hund');
+    expect(asked).toEqual(['lief', 'lief durch', 'Hund lief durch']);
+    expect(saved()).toEqual(['Hund lief durch']);
+  });
+
+  it('saves only the phrase when the first word is still being translated', async () => {
+    const first = Promise.withResolvers<unknown>();
+    const reply = mock.answer;
+    mock.answer = () => first.promise;
+    renderHook(() => useLookup('book', 0, () => {}));
+    await tap('lief');
+    mock.answer = reply;
+    await tap('durch');
+    first.resolve({ translation: 'ran', lemma: 'laufen' });
+    await afterPaint();
+    expect(saved()).toEqual(['lief durch']);
+  });
+
+  it('keeps a word that was looked up before, and whether it was known', async () => {
+    const occurrence = { text: 'lief', sentence: 's', translation: 'ran', forms: ['lief'], at: 1 };
+    const { recordLookup, setState } = useVocabularyStore.getState();
+    recordLookup({ word: 'lief', lang: 'de', occurrence });
+    setState('de:lief', 'mastered');
+    renderHook(() => useLookup('book', 0, () => {}));
+    await tap('lief');
+    await tap('durch');
+    expect(saved()).toEqual(['lief', 'lief durch']);
+    expect(useVocabularyStore.getState().entries['de:lief']!.state).toBe('mastered');
+  });
+
+  it('keeps words apart that are not neighbours', async () => {
+    renderHook(() => useLookup('book', 0, () => {}));
+    await tap('Hund');
+    await tap('durch');
+    await tap('durch', 3);
+    expect(asked).toEqual(['Hund', 'durch', 'durch']);
   });
 });

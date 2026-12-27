@@ -21,25 +21,25 @@ const entriesOf = (lang: string): VocabularyEntry[] =>
 
 const lookedUp = (lang: string) => entriesOf(lang).filter((entry) => entry.state !== 'mastered');
 
-/** Every form to underline in a book in `lang`, a separable verb's as "hörte … auf". */
+/** Every form that `entry` underlines, a separable verb's as "hörte … auf". */
+const formsOf = ({ word, occurrences }: VocabularyEntry): string[] =>
+  occurrences
+    .flatMap(({ text, translation, forms }) => {
+      if (!text || !translation) return [];
+      // No forms at all for a word every reader knows, like an article.
+      if (/\s/.test(text)) return [text];
+      return forms?.length === 0 ? [] : [word, ...(forms ?? [])];
+    })
+    .flatMap((form) => {
+      const [verb, prefix] = form.split(SPLIT);
+      return prefix ? [form, prefix + verb] : [form];
+    })
+    // A sentence can start with it.
+    .flatMap((form) => [form, form.charAt(0).toUpperCase() + form.slice(1)]);
+
+/** Every form to underline in a book in `lang`. */
 export const lookedUpForms = (lang: string): string[] => [
-  ...new Set(
-    lookedUp(lang)
-      .flatMap(({ word, occurrences }) =>
-        occurrences.flatMap(({ text, translation, forms }) => {
-          if (!text || !translation) return [];
-          // No forms at all for a word every reader knows, like an article.
-          if (/\s/.test(text)) return [text];
-          return forms?.length === 0 ? [] : [word, ...(forms ?? [])];
-        }),
-      )
-      .flatMap((form) => {
-        const [verb, prefix] = form.split(SPLIT);
-        return prefix ? [form, prefix + verb] : [form];
-      })
-      // A sentence can start with it.
-      .flatMap((form) => [form, form.charAt(0).toUpperCase() + form.slice(1)]),
-  ),
+  ...new Set(lookedUp(lang).flatMap(formsOf)),
 ];
 
 /** Where in this book something was translated, to underline that very spot whatever its form. */
@@ -77,6 +77,31 @@ export const setKnown = (word: string, lang: string, isKnown: boolean) => {
   if (entries[id] && (entries[id].state === 'mastered') !== isKnown) {
     setState(id, isKnown ? 'mastered' : 'none');
   }
+};
+
+/**
+ * Marks `word`, tapped as `text`, as known. The AI can file one word under several entries, like
+ * "ein" and "eine", so every entry that underlines `text` goes with it.
+ */
+export const markKnown = (word: string, lang: string, text: string) => {
+  const entries = lookedUp(lang);
+  const own = entries.find((entry) => entry.word === word);
+  // The "hörte" of "hörte … auf" is not the word "hören".
+  const isPart =
+    !!own && formsOf(own).some((form) => form.includes(SPLIT) && form.split(SPLIT).includes(text));
+  setKnown(word, lang, true);
+  if (isPart) return;
+  for (const entry of entries) if (formsOf(entry).includes(text)) setKnown(entry.word, lang, true);
+};
+
+/** Returns what undoes a lookup of `word` that is about to be saved. */
+export const undoLookup = (word: string, lang: string): (() => void) => {
+  const { entries, remove } = useVocabularyStore.getState();
+  const id = entryId(lang, normalizeWordKey(word));
+  const before = entries[id];
+  return before && !before.deletedAt
+    ? () => setKnown(word, lang, before.state === 'mastered')
+    : () => remove(id);
 };
 
 /**

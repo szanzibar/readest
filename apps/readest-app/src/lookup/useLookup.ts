@@ -21,11 +21,13 @@ import {
   lookedUpForms,
   formFinder,
   lookedUpSpots,
+  markKnown,
   phraseAround,
   savedTranslation,
   setKnown,
   type Spot,
   underline,
+  undoLookup,
 } from './words';
 
 interface Overlayer {
@@ -39,6 +41,9 @@ interface Label {
   range: Range;
   overlayer: Overlayer;
   closeGap?: () => void;
+  /** Set once its words are part of a longer phrase, so they aren't saved on their own. */
+  isJoined?: boolean;
+  undo?: () => void;
 }
 
 const ask = async <T>(body: object): Promise<T> => {
@@ -61,6 +66,7 @@ const sameList = (a: readonly string[], b: readonly string[]) =>
   a.length === b.length && a.every((item, i) => item === b[i]);
 
 const HAS_WORD = /[\p{L}\p{N}]/u;
+const ENDS_PHRASE = /[\p{L}\p{N}.!?…]/u;
 
 /** Leaves out the spaces and punctuation a drag picks up at either end. */
 const trimToWords = (range: Range) => {
@@ -180,6 +186,7 @@ export const useLookup = (
       const saved = savedTranslation(lang, spot);
       if (saved) {
         draw(saved.translation);
+        label.undo = undoLookup(saved.word, lang);
         // A word the reader asks about again is not known after all.
         setKnown(saved.word, lang, false);
         return;
@@ -197,7 +204,8 @@ export const useLookup = (
           to: resolveTargetLang(target, book) || getLocale(),
         });
         draw(translation);
-        if (text.split(' ').length > MAX_PHRASE_WORDS) return;
+        if (label.isJoined || text.split(' ').length > MAX_PHRASE_WORDS) return;
+        label.undo = undoLookup(lemma, lang);
         const cfi = getView(bookKey)?.getCFI(index, range);
         const record = (forms?: string[]) =>
           useVocabularyStore.getState().recordLookup({
@@ -219,7 +227,9 @@ export const useLookup = (
         // The reader need not wait for these, and the next lookup of the word asks again.
         if (!forms && !/\s/.test(lemma)) {
           ask<{ forms: string[] }>({ lemma, from }).then(
-            (reply) => record(reply.forms),
+            (reply) => {
+              if (!label.isJoined) record(reply.forms);
+            },
             (error) => console.warn('Could not list the forms', error),
           );
         }
@@ -271,6 +281,28 @@ export const useLookup = (
       return true;
     };
 
+    /** Widens `range` over the open translations right next to it, whose words it replaces. */
+    const joinNeighbours = (range: Range) => {
+      const doc = range.startContainer.ownerDocument!;
+      for (const label of labels) {
+        const other = label.range;
+        if (other.startContainer.ownerDocument !== doc) continue;
+        const isAfter = range.compareBoundaryPoints(Range.START_TO_START, other) > 0;
+        const [first, second] = isAfter ? [other, range] : [range, other];
+        const between = doc.createRange();
+        between.setStart(first.endContainer, first.endOffset);
+        between.setEnd(second.startContainer, second.startOffset);
+        if (ENDS_PHRASE.test(`${between}`)) continue;
+        if (isAfter) range.setStart(other.startContainer, other.startOffset);
+        if (range.compareBoundaryPoints(Range.END_TO_END, other) < 0) {
+          range.setEnd(other.endContainer, other.endOffset);
+        }
+        label.isJoined = true;
+        label.undo?.();
+      }
+      return range;
+    };
+
     const tap = (event: CustomEvent): boolean => {
       const { bookKey: tapped, windowX, windowY } = event.detail ?? {};
       const contents = getView(bookKey)?.renderer.getContents();
@@ -291,7 +323,8 @@ export const useLookup = (
       }
       const word = getWordRangeFromPoint(doc, point.x, point.y, lang);
       // Beside the text the nearest word is found too, but a tap there turns the page.
-      return !!word && isOn(word, point) && open(phraseAround(doc, word) ?? word);
+      if (!word || !isOn(word, point)) return false;
+      return open(joinNeighbours((phraseAround(doc, word) ?? word).cloneRange()));
     };
 
     const closeTurnedAway = () => {
@@ -344,8 +377,8 @@ export const useLookup = (
       markKnown: (range: Range) => {
         const { word } = wordAt(range) ?? {};
         if (!word) return;
-        setKnown(word, lang, true);
-        for (const label of labels) if (wordAt(label.range)?.word === word) close(label);
+        markKnown(word, lang, spotOf(range).text);
+        for (const label of labels) if (wordAt(label.range)?.isKnown) close(label);
       },
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
